@@ -1,0 +1,6 @@
+# Core dependencies
+gymnasium
+gymnasium[mujoco]
+gymnasium[classic_control]
+gymnasium[box2d]
+gymnasium[other]
