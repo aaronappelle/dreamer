@@ -1,63 +1,50 @@
-# Dreamer Implementation Plan
+## Phase 1: The Foundation (Data & Buffer)
+**Goal:** Build the "Memory" of the agent. Without this, the agent has no data to learn from.
+*Reference: `main.py` line 1 ("Initialize dataset") and `paper/sections/experiments.tex` ("Agent observations are images of shape 64x64x3")*
 
-Based on the [Dreamer paper](paper/dreamer.pdf) and `main.py` structure.
-
-## Phase 1: Infrastructure & Data Management
-**Goal:** Enable interaction with the environment and storage of experience sequences.
-
-- [ ] **Dependencies**: Update `requirements.txt` with deep learning framework (PyTorch recommended) and utilities.
+- [ ] **Dependencies**: Update `requirements.txt` with `torch`, `torchvision`, `numpy`, `matplotlib`, `imageio` (for GIFs).
 - [ ] **Replay Buffer (`buffer.py`)**:
-    - [ ] Implement storage for episodes (observations, actions, rewards, terminals).
-    - [ ] Implement sequence sampling: retrieve batches of trajectory chunks (e.g., length $L=50$).
-    - [ ] Ensure efficient memory usage (e.g., store images as `uint8`, cast to float on sampling).
-- [ ] **Environment Wrapper**:
-    - [ ] Wrappers for resizing/preprocessing observations (64x64 RGB).
-    - [ ] Action repeat (if necessary for the specific environment).
+    - [ ] **Concept**: A database `D` storing past episodes.
+    - [ ] **Storage**: Store episodes as lists of arrays. Efficiently store images as `uint8` (0-255).
+    - [ ] **Sampling**: Implement `sample(batch_size, chunk_length)` to return sequences of length $L$ (e.g., $L=50$).
+        - *Why sequences?* Dreamer needs context ($o_{<t}, a_{<t}$) to predict the future.
+- [ ] **Gym Wrapper (`env.py`)**:
+    - [ ] Resize observations to 64x64 RGB.
+    - [ ] Normalize actions to range [-1, 1].
+    - [ ] Implement `ActionRepeat` (default $R=2$) to speed up training.
+- [ ] **Verification**:
+    - [ ] Script to collect 1 random episode, save to buffer, sample a batch, and save it as a GIF to verify data integrity.
 
-## Phase 2: World Model (Dynamics Learning)
-**Goal:** Learn to predict future states and observations from past experience.
-*Reference: `main.py` lines 9-15*
+## Phase 2: The World Model (The "Brain")
+**Goal:** Learn to predict the future.
+*Reference: `paper/sections/dynamics.tex` (Eq 1: "Representation model", "Transition model", "Observation model")*
 
 - [ ] **Architecture (`models.py`)**:
-    - [ ] **Encoder**: CNN to compress 64x64 image observations into embeddings.
-    - [ ] **Recurrent State Space Model (RSSM)**:
-        - [ ] **Deterministic Path**: GRU/RNN cell to propagate state $h_t$.
-        - [ ] **Stochastic Path**: VAE components (Prior $p(z_t | h_t)$ and Posterior $q(z_t | h_t, o_t)$).
-    - [ ] **Observation Decoder**: Transposed CNN to reconstruct image from state ($h_t, z_t$).
-    - [ ] **Reward Predictor**: Dense network to estimate reward $r_t$ from state.
-- [ ] **Loss Functions**:
-    - [ ] Reconstruction loss (Log-likelihood of image).
-    - [ ] KL Divergence loss (between Posterior and Prior).
-    - [ ] Reward prediction error.
+    - [ ] **Encoder**: 4-layer CNN to compress 64x64 image $\rightarrow$ feature vector.
+    - [ ] **RSSM (Recurrent State Space Model)**:
+        - [ ] **Deterministic**: GRU Cell (Memory of the past).
+        - [ ] **Stochastic**: VAE (Handles uncertainty/multiple futures).
+    - [ ] **Decoder**: Transposed CNN to reconstruct image from latent state.
+- [ ] **Visual Verification**:
+    - [ ] Train on buffer data.
+    - [ ] **Crucial Test**: Feed 50 steps, predict steps 51-60 open-loop. Generate a side-by-side GIF (Real vs. Dream).
+    - [ ] *If the dream looks like static, stop and debug. Do not proceed to Phase 3.*
 
-## Phase 3: Behavior Learning (Actor-Critic)
-**Goal:** Learn a policy entirely within the latent imagination of the World Model.
-*Reference: `main.py` lines 17-27*
+## Phase 3: The Agent (The "Player")
+**Goal:** Learn to play inside the dream.
+*Reference: `paper/sections/behavior.tex` ("Learning action and value models from predicted latent trajectories")*
 
-- [ ] **Imagination Engine**:
-    - [ ] Function to rollout trajectories using *only* the World Model (start from real buffer states, predict forward).
-- [ ] **Value Model (Critic)**:
-    - [ ] Network to estimate value $V(s)$ of a latent state.
-    - [ ] Implementation of $\lambda$-return (generalized advantage estimation) for value targets.
-- [ ] **Action Model (Actor)**:
-    - [ ] Network to output action distribution given latent state.
-    - [ ] Loss function: Maximize estimated value gradients (backprop through the dynamics model).
+- [ ] **Components**:
+    - [ ] **Actor**: Policy network $q(a_t|s_t)$.
+    - [ ] **Critic**: Value network $v(s_t)$.
+- [ ] **Dream Training**:
+    - [ ] Rollout trajectories in latent space (using RSSM).
+    - [ ] Calculate Value targets ($\lambda$-return).
+    - [ ] Update Actor to maximize Value.
 
-## Phase 4: Integration & Main Loop
-**Goal:** Combine all components into the training loop.
+## Phase 4: Integration
+**Goal:** Close the loop.
 *Reference: `main.py`*
 
-- [ ] **Initialization**:
-    - [ ] Collect seed episodes with random actions.
 - [ ] **Training Loop**:
-    - [ ] **Dynamics Step**: Sample real data -> Train World Model.
-    - [ ] **Behavior Step**: Imagine trajectories -> Train Actor/Critic.
-    - [ ] **Interaction Step**: Execute policy in environment -> Store new episode.
-- [ ] **Logging & Evaluation**:
-    - [ ] Log reconstruction images (to verify model learns).
-    - [ ] Log episode rewards.
-    - [ ] Save model checkpoints.
-
-## Phase 5: Refinement
-- [ ] Hyperparameter tuning (sequence length, batch size, learning rates).
-- [ ] Support for multiple environments (DM Control vs Gym).
+    - [ ] Collect Data $\rightarrow$ Train World Model $\rightarrow$ Train Behavior $\rightarrow$ Repeat.
