@@ -1,8 +1,9 @@
 import gymnasium as gym
 import numpy as np
-import torch
 import cv2
 from dataclasses import dataclass
+import os
+os.environ["MUJOCO_GL"] = "egl"
 
 
 class Episode:
@@ -54,18 +55,18 @@ class GymWrapper(gym.Wrapper):
     def _render(self) -> np.ndarray:
         """Renders the current environment as an image and returns the resized observation"""
         image = self.env.render()
-        obs = cv2.resize(image, self.resolution, interpolattion=cv2.INTER_AREA)
+        obs = cv2.resize(image, self.resolution, interpolation=cv2.INTER_AREA)
         return obs
     
     def step(self, action):
         """Takes an action in the environment
         
         Returns:
-            obs: (H, W, 3) image rendered using GymWrapper
-            reward: 
-            terminated:
-            truncated:
-            info:
+            obs: (H, W, ActDim) image rendered using GymWrapper
+            reward: (1,)
+            terminated: bool
+            truncated: bool
+            info: dict
         """
         state, reward, terminated, truncated, info = self.env.step(action)
         obs = self._render()
@@ -194,5 +195,3 @@ class Buffer:
             batch_discount.append(ep.discount[start:end])
 
         return np.array(batch_obs), np.array(batch_act), np.array(batch_reward), np.array(batch_discount)
-
-
