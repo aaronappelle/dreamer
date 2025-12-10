@@ -3,6 +3,7 @@ import numpy as np
 import cv2
 from dataclasses import dataclass
 import os
+from tqdm import tqdm
 os.environ["MUJOCO_GL"] = "egl"
 
 
@@ -38,6 +39,24 @@ class Episode:
         self.H = self.observation.shape[1]
         self.W = self.observation.shape[1]
         self.action_dim = self.action.shape[1]
+
+    def to_video(self, path: str, fps: int = 30) -> None:
+        """
+        Creates a video from the episode observations.
+
+        Args:
+            path: Output path for the video file (e.g., 'episode.mp4').
+            fps: Frames per second for the video.
+        """
+        fourcc = cv2.VideoWriter_fourcc(*'mp4v')
+        writer = cv2.VideoWriter(path, fourcc, fps, (self.W, self.H))
+        
+        for frame in self.observation:
+            # Convert RGB to BGR for OpenCV
+            bgr_frame = cv2.cvtColor(frame, cv2.COLOR_RGB2BGR)
+            writer.write(bgr_frame)
+        
+        writer.release()
 
 
 class GymWrapper(gym.Wrapper):
@@ -94,29 +113,45 @@ class ActionRepeat(gym.Wrapper):
 
 class Buffer:
     """Replay Buffer: database that stores the history of what the agent has seen and done"""
-    def __init__(self, seed: int=42, n_frames: int=1000, env_name: str='Hopper-v5'):
+    def __init__(self, seed: int=42, n_frames: int=1000, env_name: str='Hopper-v5',
+                terminate_when_unhealthy: bool=False):
+        
         self.env_name = env_name
+        self.n_frames = n_frames
+
+        # NOTE: Original code uses DMC, not Gymnasium!
+        # "We pair Dreamer with existing representation learning methods and evaluate it on the DeepMind Control Suite (DMC)."
+        # DMC normally does NOT terminate when unhealthy, so we set false here. 
+        # Enabling this can cause very short rollouts with random actions.
+        # When terminate_when_unhealthy is False, the episode will continue even if the agent is unhealthy up to the max episode steps, i.e. always 1000. 
+        self.terminate_when_unhealthy = terminate_when_unhealthy
+
         self.env = self._create_env('rgb_array')
         self.seed = seed
+        self.env.action_space.seed(self.seed)
         self.ep_count = 0 # track num episodes created
+
         
     def _create_env(self, render_mode, repeat: int=2) -> gym.Env:
         """
         See Sec. 6 'Control Tasks'
         Creates environment with 1000 steps by default and action repeat of 2x
-        '"""
+        """
         gym_env = gym.make(self.env_name,
-            max_episode_steps=1000,
-            render_mode=render_mode)
+            max_episode_steps=self.n_frames,
+            render_mode=render_mode,
+            terminate_when_unhealthy=self.terminate_when_unhealthy)
         
-        # Action repeat
+        env = gym_env
         if repeat > 1:
-            env = ActionRepeat(gym_env, repeat=2)
+            env = ActionRepeat(env, repeat=repeat)
         
-        env = GymWrapper(gym_env)
+        env = GymWrapper(env)
         return env
 
-    def create_episode(self):
+    def create_episode(self, seed: int = None, verbose: bool=False):
+        if seed is None:
+            seed = self.seed
         """
         Runs a full episode and stores it.
 
@@ -130,8 +165,11 @@ class Buffer:
         """
         observations, actions, rewards, discounts = [], [], [], []
 
-        obs, info = self.env.reset()
+        obs, info = self.env.reset(seed=seed)
         done = False
+        
+        # Max steps is 500 (1000 env steps / 2 action repeat)
+        pbar = tqdm(total=self.n_frames//2, desc="Episode steps", disable=not verbose)
         while not done:
             action = self.env.action_space.sample()
             next_obs, reward, terminated, truncated, info = self.env.step(action)
@@ -146,6 +184,8 @@ class Buffer:
             
             done = terminated or truncated  # truncated is True if longer than n_frames
             obs = next_obs
+            pbar.update(1)
+        pbar.close()
 
         self.ep_count += 1
 
@@ -159,22 +199,28 @@ class Buffer:
         )
         return ep
 
-    def create_dataset(self, n_episodes: int = 5):
+    def create_dataset(self, n_episodes: int = 5, verbose: bool=False):
 
         self.episodes = []
 
-        for _ in range(n_episodes):
+        for i in range(n_episodes):
+            if verbose:
+                print(f"Creating episode {i}")
             current_seed = self.seed + self.ep_count
-            obs, info = self.env.reset(seed=current_seed)
-            self.episodes.append(self.create_episode())
+            self.episodes.append(self.create_episode(current_seed, verbose=verbose))
 
     def sample(self, batch_size: int=50, seq_length: int=50):
         """
         Appendix A: Hyper Parameters - Learning Updates
             "We draw batches of 50 sequences of length 50"
         """
+        # Filter to episodes long enough for the sequence
+        valid_episodes = [ep for ep in self.episodes if ep.T >= seq_length]
+        if len(valid_episodes) == 0:
+            raise ValueError(f"No episodes with length >= {seq_length}. "
+                             f"Episode lengths: {[ep.T for ep in self.episodes]}")
 
-        batch_episodes = np.random.choice(self.episodes, size=batch_size)
+        batch_episodes = np.random.choice(valid_episodes, size=batch_size, replace=True)
         
         # Extract of episode lengths
         ep_lengths = np.array([ep.T for ep in batch_episodes])
@@ -183,7 +229,8 @@ class Buffer:
         valid_starts = ep_lengths - seq_length
 
         # Sample a random start index for each episode using vectorized random integers
-        starts = np.array([np.random.randint(max_start) for max_start in valid_starts])
+        # +1 because randint is exclusive on upper bound, and we need to handle max_start=0 case
+        starts = np.array([np.random.randint(max_start + 1) for max_start in valid_starts])
         ends = starts + seq_length
 
         batch_obs, batch_act, batch_reward, batch_discount = [],[],[],[]
