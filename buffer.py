@@ -193,6 +193,6 @@ class Buffer:
             batch_reward.append(ep.reward[start:end])
             batch_discount.append(ep.discount[start:end])
 
-        return np.array(batch_obs), np.array(batch_act), np.array(batch_reward)
+        return np.array(batch_obs), np.array(batch_act), np.array(batch_reward), np.array(batch_discount)
 
 
