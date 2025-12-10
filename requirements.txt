@@ -4,3 +4,9 @@ gymnasium[mujoco]
 gymnasium[classic_control]
 gymnasium[box2d]
 gymnasium[other]
+torch
+torchvision
+numpy
+matplotlib
+imageio
+pytest
