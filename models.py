@@ -378,6 +378,7 @@ class WorldModel(nn.Module):
         
         self.encoder = ConvEncoder()
         self.decoder = ConvDecoder()
+        self.reward = Reward()
         self.rssm = RSSM()
 
     def forward(self, observations, actions):
@@ -448,4 +449,7 @@ class WorldModel(nn.Module):
         # reshape to (B, T, C, H, W)
         recon = recon.reshape(B, T, 3, 64, 64)
 
-        return recon, res
+        # Compute predicted rewards
+        r_pred = self.reward(h, s).reshape(B, T) # reward is scalar
+
+        return recon, r_pred, res
