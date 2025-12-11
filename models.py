@@ -341,6 +341,17 @@ class RSSM(nn.Module):
         
 
 class WorldModel(nn.Module):
+    """
+    The World Model container class.
+    
+    Combines the Encoder, Decoder, and RSSM to learn a latent dynamics model
+    from visual observations and actions.
+    
+    Components:
+        - Encoder: Compresses images into embeddings (o_t -> embed_t).
+        - RSSM: Learns latent dynamics and transitions (embed_t, a_{t-1} -> s_t, h_t).
+        - Decoder: Reconstructs images from latent states (s_t, h_t -> o_t_recon).
+    """
     def __init__(self):
         
         self.encoder = ConvEncoder()
