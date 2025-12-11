@@ -189,36 +189,6 @@ class ConvDecoder(nn.Module):
         return x
 
 
-# class GRUCellSeq(nn.Module):
-#     def __init__(self, input_size: int, hidden_size: int=200, batch_first=False):
-#         super().__init__()
-#         self.cell = nn.GRUCell(input_size, hidden_size)
-#         self.hidden_size = hidden_size
-#         self.batch_first = batch_first
-
-#     def forward(self, x, h_prev=None):
-#         # x: (seq_len, batch, input_size) or 
-#         # (batch, seq_len, input_size) if batch_first=True
-        
-#         if self.batch_first:
-#             x = x.transpose(0, 1)  # -> (seq_len, batch, input_size)
-#         seq_len, batch, _ = x.shape
-#         if h_prev is None:
-#             h_t = x.new_zeros(batch, self.hidden_size)   # <- init hidden
-#         else:
-#             h_t = h_prev                                 # <- init from caller
-
-#         outputs = []
-#         for t in range(seq_len):
-#             h_t = self.cell(x[t], h_t)                  # <- previous hidden used, new hidden produced
-#             outputs.append(h_t.unsqueeze(0))
-#         outputs = torch.cat(outputs, dim=0)  # (seq_len, batch, hidden)
-#         if self.batch_first:
-#             outputs = outputs.transpose(0, 1)  # (batch, seq_len, hidden)
-#         return outputs, h_t                         # <- final hidden returned
-
-
-
 class RSSM(nn.Module):
     """
     Recurrent State-Space Model (RSSM).
@@ -256,7 +226,7 @@ class RSSM(nn.Module):
         self.post_logvar = nn.Linear(hidden_size, latent_dim)
 
     def deterministic_step(self, s_prev, h_prev, a_prev):
-        f"""
+        """
         Updates the deterministic state h_t given the previous state and action.
 
         h_t = f(h_{t-1}, s_{t-1}, a_{t-1})
@@ -321,6 +291,28 @@ class RSSM(nn.Module):
         return mu, logvar
 
     def step(self, s_prev, h_prev, a_prev, embed=None):
+        """
+        Executes one step of the RSSM latent dynamics.
+        
+        This method integrates the deterministic path (RNN) with the stochastic path
+        (Prior and/or Posterior).
+        
+        Args:
+            s_prev: Previous stochastic state s_{t-1}, shape (B, latent_dim)
+            h_prev: Previous deterministic state h_{t-1}, shape (B, hidden_size)
+            a_prev: Previous action a_{t-1}, shape (B, action_dim)
+            embed: (Optional) Encoded observation o_t, shape (B, encoder_dim)
+                   If provided, computes the posterior (for training).
+                   If None, uses only the prior (for dreaming).
+                   
+        Returns:
+            s_t: Sampled stochastic state for step t, shape (B, latent_dim)
+            h_t: Updated deterministic state for step t, shape (B, hidden_size)
+            prior_mu: Mean of the prior distribution, shape (B, latent_dim)
+            prior_logvar: Log variance of the prior distribution, shape (B, latent_dim)
+            post_mu: Mean of the posterior distribution (None if embed is None), shape (B, latent_dim)
+            post_logvar: Log variance of the posterior distribution (None if embed is None), shape (B, latent_dim)
+        """
         
         # deterministic state prediction (GRU)
         h_t = self.deterministic_step(s_prev, h_prev, a_prev)
@@ -356,19 +348,36 @@ class WorldModel(nn.Module):
         self.rssm = RSSM()
 
     def forward(self, observations, actions):
+        """
+        Forward pass for training the world model.
+        
+        Takes a sequence of observations and actions, rolls out the RSSM to generate
+        latent states, and reconstructs the observations.
+        
+        Args:
+            observations: Batch of image sequences, shape (B, T, H, W, C)
+                          Note: Buffer stores as (T, H, W, C), so batching adds B dim.
+            actions: Batch of action sequences, shape (B, T, ActionDim)
+            
+        Returns:
+            recon: Reconstructed image sequence, shape (B, T, C, H, W)
+            res: Dictionary containing all intermediate states and distribution parameters:
+                 - 's': Stochastic states (B, T, latent_dim)
+                 - 'h': Deterministic states (B, T, hidden_size)
+                 - 'prior_mu', 'prior_logvar': Prior distribution params
+                 - 'post_mu', 'post_logvar': Posterior distribution params
+        """
         # Observations: (B, T, H, W, C)
         # Actions: (B, T, ActionDim)
 
-        B = actions.size(0)
-        T = actions.size(1)
-        ActDim = actions.size(2)
+        B, T, ActDim = actions.size()
 
         # Switch input observation axes from (B, T, H, W, C) to (B, T, C, H, W)
         observations = observations.permute(0, 1, 4, 2, 3)
-
         # Move all images to first dim for efficient processing
         # (B, T, C, H, W) -> (B*T, C, H, W)
-        observations = observations.reshape(-1, observations.size(2), observations.size(3), observations.size(4))
+        observations = observations.reshape(
+            -1, observations.size(2), observations.size(3), observations.size(4))
 
         embeds = self.encoder(observations)
         embeds = embeds.view(B, T, -1)
@@ -385,6 +394,7 @@ class WorldModel(nn.Module):
 
             outputs.append({
                 's': s_t,
+                'h': h_t, 
                 'prior_mu': prior_mu,
                 'prior_logvar': prior_logvar,
                 'post_mu': post_mu, 
@@ -392,5 +402,17 @@ class WorldModel(nn.Module):
             })
 
             s_prev, h_prev, a_prev = s_t, h_t, actions[:, t]
-
         
+        res = {}
+
+        for key in outputs[0].keys():
+            res[key] = torch.stack([x[key] for x in outputs], dim=1)
+        
+        # Reconstruct images
+        s = res['s'].view(B*T, -1)
+        h = res['h'].view(B*T, -1)
+        recon = self.decoder(h, s)
+        # reshape to (B, T, C, H, W)
+        recon = recon.reshape(B, T, 3, 64, 64)
+
+        return recon, res
