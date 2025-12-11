@@ -231,6 +231,7 @@ class RSSM(nn.Module):
         
         self.latent_dim = latent_dim
         self.hidden_size = hidden_size
+        self.encoder_dim = encoder_dim
 
         # Deterministic Path (RNN)
         # Corresponds to f(h_{t-1}, s_{t-1}, a_{t-1}) in PlaNet
@@ -345,8 +346,6 @@ class RSSM(nn.Module):
 
         return s_t, h_t, prior_mu, prior_logvar, post_mu, post_logvar
 
-
-
         
 
 class WorldModel(nn.Module):
@@ -360,7 +359,38 @@ class WorldModel(nn.Module):
         # Observations: (B, T, H, W, C)
         # Actions: (B, T, ActionDim)
 
+        B = actions.size(0)
+        T = actions.size(1)
+        ActDim = actions.size(2)
+
         # Switch input observation axes from (B, T, H, W, C) to (B, T, C, H, W)
         observations = observations.permute(0, 1, 4, 2, 3)
+
+        # Move all images to first dim for efficient processing
+        # (B, T, C, H, W) -> (B*T, C, H, W)
+        observations = observations.reshape(-1, observations.size(2), observations.size(3), observations.size(4))
+
+        embeds = self.encoder(observations)
+        embeds = embeds.view(B, T, -1)
+
+        h_prev = torch.zeros(B, self.rssm.hidden_size)
+        s_prev = torch.zeros(B, self.rssm.latent_dim)
+        a_prev = torch.zeros(B, ActDim)
+
+        outputs = []
+
+        for t in range(T):
+            s_t, h_t, prior_mu, prior_logvar, post_mu, post_logvar = self.rssm.step(
+                s_prev, h_prev, a_prev, embed=embeds[:, t])
+
+            outputs.append({
+                's': s_t,
+                'prior_mu': prior_mu,
+                'prior_logvar': prior_logvar,
+                'post_mu': post_mu, 
+                'pos_logvar': post_logvar
+            })
+
+            s_prev, h_prev, a_prev = s_t, h_t, actions[:, t]
 
         
