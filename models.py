@@ -196,6 +196,7 @@ class Reward(nn.Module):
     Here, we output a single scalar value, which is to be the "mean" of the reward
     """
     def __init__(self, input_dim: int=230, hidden_dim: int=200):
+        super().__init__()
         self.hidden_size = hidden_dim
         self.fc1 = nn.Linear(input_dim, hidden_dim)
         self.fc2 = nn.Linear(hidden_dim, hidden_dim)
