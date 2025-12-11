@@ -204,10 +204,8 @@ class Reward(nn.Module):
 
     def forward(self, h, s):
         x = torch.cat([h, s], dim=1)
-        x = self.fc1(x)
-        x = self.act(x)
-        x = self.fc2(x)
-        x = self.act(x)
+        x = self.act(self.fc1(x))
+        x = self.act(self.fc2(x))
         x = self.out(x)
         return x
 
