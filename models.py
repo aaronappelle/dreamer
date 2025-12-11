@@ -417,9 +417,9 @@ class WorldModel(nn.Module):
         embeds = self.encoder(observations)
         embeds = embeds.view(B, T, -1)
 
-        h_prev = torch.zeros(B, self.rssm.hidden_size)
-        s_prev = torch.zeros(B, self.rssm.latent_dim)
-        a_prev = torch.zeros(B, ActDim)
+        h_prev = torch.zeros(B, self.rssm.hidden_size).to(actions.device)
+        s_prev = torch.zeros(B, self.rssm.latent_dim).to(actions.device)
+        a_prev = torch.zeros(B, ActDim).to(actions.device)
 
         outputs = []
 

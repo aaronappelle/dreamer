@@ -35,7 +35,7 @@ class DynamicsLoss(nn.Module):
         # reconstruction terms but grant the model 3 free nats by clipping the
         # divergence loss below this value"
         # Basically, clip the KL to not punish small deviations
-        div_clip = torch.max(div, torch.tensor(3.0))
+        div_clip = torch.max(div, torch.tensor(3.0, device=div.device))
         kl = torch.mean(div_clip)
 
         return kl
