@@ -188,6 +188,29 @@ class ConvDecoder(nn.Module):
 
         return x
 
+class Reward(nn.Module):
+    """
+    PlaNet: "The reward model is a scalar Gaussian with mean parameterized by a feed-forward neural network and unit variance.
+    Note that the log-likelihood under a Gaussian distribution with unit variance equals the mean squared error up to a constant. 
+
+    Here, we output a single scalar value, which is to be the "mean" of the reward
+    """
+    def __init__(self, input_dim: int=230, hidden_dim: int=200):
+        self.hidden_size = hidden_dim
+        self.fc1 = nn.Linear(input_dim, hidden_dim)
+        self.fc2 = nn.Linear(hidden_dim, hidden_dim)
+        self.out = nn.Linear(hidden_dim, 1)
+        self.act = nn.ReLU()
+
+    def forward(self, h, s):
+        x = torch.cat([h, s], dim=1)
+        x = self.fc1(x)
+        x = self.act(x)
+        x = self.fc2(x)
+        x = self.act(x)
+        x = self.out(x)
+        return x
+
 
 class RSSM(nn.Module):
     """
@@ -353,6 +376,7 @@ class WorldModel(nn.Module):
         - Decoder: Reconstructs images from latent states (s_t, h_t -> o_t_recon).
     """
     def __init__(self):
+        super().__init__()
         
         self.encoder = ConvEncoder()
         self.decoder = ConvDecoder()
@@ -409,7 +433,7 @@ class WorldModel(nn.Module):
                 'prior_mu': prior_mu,
                 'prior_logvar': prior_logvar,
                 'post_mu': post_mu, 
-                'pos_logvar': post_logvar
+                'post_logvar': post_logvar
             })
 
             s_prev, h_prev, a_prev = s_t, h_t, actions[:, t]
