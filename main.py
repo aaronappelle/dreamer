@@ -163,7 +163,7 @@ def main(args):
     # model, and action model models using Adam (Kingma and Ba, 2014) with learning
     # rates 6×10−4, 8×10−5, 8×10−5, respectively and scale down gradient norms that
     # exceed 100."
-    optimizer = torch.optim.Adam(model.parameters(), lr=1e-3)#6e-4)
+    optimizer = torch.optim.Adam(model.parameters(), lr=6e-4) #1e-3
 
     criterion = DynamicsLoss()
 
@@ -194,6 +194,10 @@ def main(args):
 
             optimizer.zero_grad()
             loss.backward()
+
+            # Dreamer: "scale down gradient norms that exceed 100"
+            torch.nn.utils.clip_grad_norm_(model.parameters(), max_norm=100.0)
+            
             optimizer.step()
             
             epoch_loss += loss.item()

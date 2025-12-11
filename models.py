@@ -257,7 +257,9 @@ class RSSM(nn.Module):
         # use these during DREAMING
         mu, logvar = prior_mu, prior_logvar
         
-        # posterior step
+        # posterior step: IF WE PROVIDE the embedding of o_t, 
+        # this is the "training" phase: we're updating the state based on the 
+        # ACTUAL observation, instead of our  
         post_mu, post_logvar = None, None
         if embed is not None:
             post_mu, post_logvar = self.posterior_step(h_t, embed)
@@ -337,6 +339,9 @@ class WorldModel(nn.Module):
         outputs = []
 
         for t in range(T):
+            # NOTE: here we do provide the embeds so that we learn the WM with *access* to the
+            # embedded frame observations
+            # Later, when dreaming, we don't provide them, we use only the prior model to predict s_t
             s_t, h_t, prior_mu, prior_logvar, post_mu, post_logvar = self.rssm.step(
                 s_prev, h_prev, a_prev, embed=embeds[:, t])
 
