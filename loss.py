@@ -19,6 +19,9 @@ class DynamicsLoss(nn.Module):
         Analytical solution to compute KL between two multivariate gaussian dists
         Here we have prior and posterior
 
+        Args:
+            prior_mu: torch.tensor ()
+
         """
 
         prior_var = torch.exp(prior_logvar)
@@ -35,6 +38,8 @@ class DynamicsLoss(nn.Module):
         # reconstruction terms but grant the model 3 free nats by clipping the
         # divergence loss below this value"
         # Basically, clip the KL to not punish small deviations
+        # 1 nat = the amount of information gained when observing an event of probability 1/e (~0.3679)
+        # IMPORTANT: torch.max masks the flow of gradient (deriv = 0), so setting a min KL here makes the loss ignore this term
         div_clip = torch.max(div, torch.tensor(3.0, device=div.device))
         kl = torch.mean(div_clip)
 
