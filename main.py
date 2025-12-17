@@ -23,20 +23,17 @@ def parse_args():
     return parser.parse_args()
 
 def seed(SEED):
-    # For Python random module
     random.seed(SEED)
-    # For Numpy
     np.random.seed(SEED)
-    # For Torch
     torch.manual_seed(SEED)
     torch.cuda.manual_seed_all(SEED)
     # For cuDNN reproducibility
     torch.backends.cudnn.deterministic = True
     torch.backends.cudnn.benchmark = False
-    # For hash-based sources of nondeterminism
+    # For hash seeds
     os.environ['PYTHONHASHSEED'] = str(SEED)
 
-def sanity_check(model, buffer, device, epoch, save_dir='checkpoints'):
+def sanity_check(model, buffer, device, epoch, save_dir='figures'):
     """
     Runs a visual sanity check:
     1. Feeds 50 steps of data to the model (posterior).
@@ -46,39 +43,38 @@ def sanity_check(model, buffer, device, epoch, save_dir='checkpoints'):
     if not os.path.exists(save_dir):
         os.makedirs(save_dir)
 
-    # Sample a sequence (batch_size=1, seq_length=60)
-    # We need 50 steps for context and 10 steps for open-loop prediction
+    # Assume 50 steps for context and 10 steps for open-loop prediction
     obs, acts, rews, _ = buffer.sample(batch_size=1, seq_length=60)
 
-    # Prepare tensors
-    # obs: (B, T, H, W, C) -> (1, 60, 64, 64, 3)
+    # obs: (B, T, H, W, C) = (1, 60, 64, 64, 3)
     obs_tensor = torch.tensor(obs, dtype=torch.float32).to(device) / 255.0
     acts_tensor = torch.tensor(acts, dtype=torch.float32).to(device)
 
-    # We need (B, T, C, H, W) for the encoder
+    # (B, T, H, W, C) -> (B, T, C, H, W) for the encoder
     obs_input = obs_tensor.permute(0, 1, 4, 2, 3)
 
     B, T, C, H, W = obs_input.shape
     context_len = 50
 
     with torch.no_grad():
-        # 1. Encode images
+        # Encode images for posterior step
         embeds = model.encoder(obs_input.reshape(-1, C, H, W))
         embeds = embeds.view(B, T, -1)
 
-        # 2. Rollout
+        # Do the Rollout
         h = torch.zeros(B, model.rssm.hidden_size).to(device)
         s = torch.zeros(B, model.rssm.latent_dim).to(device)
         a = torch.zeros(B, acts_tensor.shape[-1]).to(device)
-
         recon_states_h = []
         recon_states_s = []
-
         for t in range(T):
-            # Input embedding:
-            # If t < context_len: Use real image embedding (Posterior)
-            # If t >= context_len: Use None (Prior / Open Loop)
-            emb = embeds[:, t] if t < context_len else None
+            # Input embedding
+            if t < context_len:
+                # Use real image embedding (Posterior)
+                emb = embeds[:, t]
+            else:
+                # Use None (Prior -- Open Loop)
+                emb = None
 
             s, h, _, _, _, _ = model.rssm.step(s, h, a, embed=emb)
             
@@ -88,7 +84,7 @@ def sanity_check(model, buffer, device, epoch, save_dir='checkpoints'):
             # Update action for next step
             a = acts_tensor[:, t]
 
-        # 3. Decode
+        # Decode to visualize reconstruction
         recon_states_h = torch.stack(recon_states_h, dim=1) # (B, T, hidden)
         recon_states_s = torch.stack(recon_states_s, dim=1) # (B, T, latent)
 
@@ -100,18 +96,17 @@ def sanity_check(model, buffer, device, epoch, save_dir='checkpoints'):
 
         # Back to (B, T, H, W, C) for visualization
         recon_imgs = recon_imgs.permute(0, 1, 3, 4, 2)
-        recon_imgs = torch.clamp(recon_imgs, 0, 1)
+        # Clip values to [0,1] for proper image scaling
+        recon_imgs = torch.clip(recon_imgs, 0, 1)
 
-    # Convert to numpy uint8
+    # Convert to 8-bit images
     gt_np = (obs_tensor[0].cpu().numpy() * 255).astype(np.uint8)
     recon_np = (recon_imgs[0].cpu().numpy() * 255).astype(np.uint8)
-
     frames = []
     for t in range(T):
         gt_frame = gt_np[t]
         recon_frame = recon_np[t]
-
-        # Add red border to reconstruction if in open loop mode
+        # Annotate the open loop mode part
         if t >= context_len:
             # Red border: [255, 0, 0]
             border_width = 2
@@ -119,15 +114,14 @@ def sanity_check(model, buffer, device, epoch, save_dir='checkpoints'):
             recon_frame[-border_width:, :] = [255, 0, 0]
             recon_frame[:, :border_width] = [255, 0, 0]
             recon_frame[:, -border_width:] = [255, 0, 0]
-
         # Concatenate side by side (Ground Truth | Reconstruction)
         frame = np.concatenate([gt_frame, recon_frame], axis=1)
         frames.append(frame)
 
     # Save GIF
-    save_path = os.path.join(save_dir, f'sanity_epoch_{epoch}.gif')
+    save_path = os.path.join(save_dir, f'vis_epoch_{epoch}.gif')
     imageio.mimsave(save_path, frames, fps=10)
-    print(f'Saved visual sanity check to {save_path}')
+    print(f'Saved visualization to {save_path}')
 
 def main(args):
     """
@@ -150,7 +144,6 @@ def main(args):
     # buffer.create_dataset(args.n_buffer_ep, verbose=args.verbose)
     # # save the dataset for now...
     # dataset = buffer.episodes
-    # # INSERT_YOUR_CODE
     # with open("dataset.pkl", "wb") as f:
     #     pickle.dump(dataset, f)
     with open("dataset.pkl", "rb") as f:
@@ -208,7 +201,7 @@ def main(args):
         # Run visual sanity check once per epoch
         sanity_check(model, buffer, device, epoch)
 
-        torch.save(model.state_dict(), f"world_model_epochs_{epoch}.pth")
+        torch.save(model.state_dict(), f"checkpoints/world_model_epochs_{epoch}.pth")
 
     print('DONE')
 
