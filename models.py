@@ -320,14 +320,16 @@ class WorldModel(nn.Module):
         # Observations: (B, T, H, W, C)
         # Actions: (B, T, ActionDim)
 
-        B, T, ActDim = actions.size()
+        B, T, H, W, C = observations.size()
+        ActDim = actions.size(-1)
+        assert actions.size(0) == B
+        assert actions.size(1) == T
 
         # Switch input observation axes from (B, T, H, W, C) to (B, T, C, H, W)
         observations = observations.permute(0, 1, 4, 2, 3)
         # Move all images to first dim for efficient processing
         # (B, T, C, H, W) -> (B*T, C, H, W)
-        observations = observations.reshape(
-            -1, observations.size(2), observations.size(3), observations.size(4))
+        observations = observations.reshape(-1, C, H, W)
 
         embeds = self.encoder(observations)
         embeds = embeds.view(B, T, -1)
