@@ -22,7 +22,7 @@ class ConvEncoder(nn.Module):
 
         kernel_size = (4,4)
 
-        self.act = nn.ReLU()
+        self.act = nn.ELU() # nn.ReLU()
 
         # Encoder
         self.conv1 = nn.Conv2d(3, 32, kernel_size, stride=2)
@@ -65,7 +65,7 @@ class ConvDecoder(nn.Module):
         # Input to decoder is usually h_t + s_t in Dreamer
         input_dim = hidden_size + latent_dim
 
-        self.act = nn.ReLU()
+        self.act = nn.ELU()  # nn.ReLU()
 
         # Decoder
         self.fc_up = nn.Linear(input_dim, 1024)
@@ -114,7 +114,7 @@ class Reward(nn.Module):
         self.fc1 = nn.Linear(input_dim, hidden_dim)
         self.fc2 = nn.Linear(hidden_dim, hidden_dim)
         self.out = nn.Linear(hidden_dim, 1)
-        self.act = nn.ReLU()
+        self.act = nn.ELU()  # nn.ReLU()
 
     def forward(self, h, s):
         x = torch.cat([h, s], dim=1)
@@ -148,7 +148,7 @@ class RSSM(nn.Module):
         # Used for "Imagination" (predicting ahead without seeing images)
         # Input: h_t -> Output: mu, logvar of s_t
         self.fc_prior = nn.Linear(hidden_size, hidden_size)
-        self.act = nn.ReLU()
+        self.act = nn.ELU()  # nn.ReLU()
         self.prior_mu = nn.Linear(hidden_size, latent_dim)
         self.prior_logvar = nn.Linear(hidden_size, latent_dim)
 
@@ -374,3 +374,4 @@ class WorldModel(nn.Module):
         r_pred = self.reward(h, s).reshape(B, T) # reward is scalar
 
         return recon, r_pred, res
+
