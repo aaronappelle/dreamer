@@ -37,7 +37,7 @@ class Episode:
             raise ValueError('Inconsistent dimensions.')
 
         self.H = self.observation.shape[1]
-        self.W = self.observation.shape[1]
+        self.W = self.observation.shape[2]
         self.action_dim = self.action.shape[1]
 
     def to_video(self, path: str, fps: int = 30) -> None:
@@ -68,7 +68,7 @@ class GymWrapper(gym.Wrapper):
         self.resolution = resolution
         self.H, self.W = resolution
         self.obs_space = gym.spaces.Box(
-            low=0, high=255, shape=(64,64,3), dtype=np.uint8
+            low=0, high=255, shape=(self.H,self.W,3), dtype=np.uint8
             )
 
     def _render(self) -> np.ndarray:
