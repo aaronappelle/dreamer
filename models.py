@@ -108,11 +108,12 @@ class Reward(nn.Module):
 
     Here, we output a single scalar value, which is to be the "mean" of the reward
     """
-    def __init__(self, input_dim: int=230, hidden_dim: int=200):
+    def __init__(self, input_dim: int=230, hidden_dim: int=300):
         super().__init__()
         self.hidden_size = hidden_dim
         self.fc1 = nn.Linear(input_dim, hidden_dim)
         self.fc2 = nn.Linear(hidden_dim, hidden_dim)
+        self.fc3 = nn.Linear(hidden_dim, hidden_dim)
         self.out = nn.Linear(hidden_dim, 1)
         self.act = nn.ELU()  # nn.ReLU()
 
@@ -120,6 +121,7 @@ class Reward(nn.Module):
         x = torch.cat([h, s], dim=1)
         x = self.act(self.fc1(x))
         x = self.act(self.fc2(x))
+        x = self.act(self.fc3(x))
         x = self.out(x)
         return x
 
@@ -387,11 +389,13 @@ class Actor(nn.Module):
     policy q_phi(a_t | s_t)
     
     """
-    def __init__(self, action_dim: int=3, latent_dim: int=30, hidden_dim: int=200):
+    def __init__(self, action_dim: int=3, latent_dim: int=30, hidden_dim: int=300):
         super().__init__()
 
-        self.input_dim = latent_dim + hidden_dim
-        self.fc = nn.Linear(self.input_dim, hidden_dim)
+        input_dim = latent_dim + hidden_dim
+        self.fc1 = nn.Linear(input_dim, hidden_dim)
+        self.fc2 = nn.Linear(hidden_dim, hidden_dim)
+        self.fc3 = nn.Linear(hidden_dim, hidden_dim)
         self.act = nn.ELU()  # nn.ReLU()
         self.actor_mean = nn.Linear(hidden_dim, action_dim)
         self.actor_std = nn.Linear(hidden_dim, action_dim)
@@ -410,15 +414,21 @@ class Actor(nn.Module):
 
     def forward(self, h, s):
         """
+        
+        See Dreamer eq. 3
+        a_tau = tanh(mu_phi(s_tau) + sigma_phi(s_tau) epsilon), epsilon ~ Normal(0, I)
+
         Args:
             h: Deterministic state h_t
             s: Stochastic state s_t
         Returns:
             
         """
+        
         x = torch.cat([h, s], dim=1)
-        x = self.fc(x)
-        x = self.act(x)
+        x = self.act(self.fc1(x))
+        x = self.act(self.fc2(x))
+        x = self.act(self.fc3(x))
 
         # "The action model outputs a tanh mean scaled by a factor of 5..."
         mu = self.actor_mean(x)
@@ -430,3 +440,22 @@ class Actor(nn.Module):
         z = self.reparam(mu, sigma)
 
         return z
+
+
+class Critic(nn.Module):
+    def __init__(self, input_dim: int=230, latent_dim: int=30, hidden_dim: int=300):
+        super().__init__()
+
+        self.fc1 = nn.Linear(input_dim, hidden_dim)
+        self.fc2 = nn.Linear(hidden_dim, hidden_dim)
+        self.fc3 = nn.Linear(hidden_dim, hidden_dim)
+        self.out = nn.Linear(hidden_dim, 1)
+        self.act = nn.ELU()
+
+    def forward(self, h, s):
+        x = torch.cat([h, s], dim=1)
+        x = self.act(self.fc1(x))
+        x = self.act(self.fc2(x))
+        x = self.act(self.fc3(x))
+        x = self.out(x)
+        return x
