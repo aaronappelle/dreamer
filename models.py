@@ -22,7 +22,7 @@ class ConvEncoder(nn.Module):
 
         kernel_size = (4,4)
 
-        self.act = nn.ELU() # nn.ReLU()
+        self.act = nn.ReLU() # nn.ELU() # 
 
         # Encoder
         self.conv1 = nn.Conv2d(3, 32, kernel_size, stride=2)
@@ -65,7 +65,7 @@ class ConvDecoder(nn.Module):
         # Input to decoder is usually h_t + s_t in Dreamer
         input_dim = hidden_size + latent_dim
 
-        self.act = nn.ELU()  # nn.ReLU()
+        self.act = nn.ReLU()  # nn.ELU()
 
         # Decoder
         self.fc_up = nn.Linear(input_dim, 1024)
@@ -115,7 +115,7 @@ class Reward(nn.Module):
         self.fc2 = nn.Linear(hidden_dim, hidden_dim)
         self.fc3 = nn.Linear(hidden_dim, hidden_dim)
         self.out = nn.Linear(hidden_dim, 1)
-        self.act = nn.ELU()  # nn.ReLU()
+        self.act = nn.ReLU() # nn.ELU()  # 
 
     def forward(self, h, s):
         x = torch.cat([h, s], dim=1)
@@ -386,7 +386,7 @@ class Actor(nn.Module):
     standard deviation for the Normal distribution that is then transformed
     using tanh" - Dreamer, Appendix A, Model components
 
-    policy q_phi(a_t | s_t)
+    Policy network: q_phi(a_t | s_t)
     
     """
     def __init__(self, action_dim: int=3, latent_dim: int=30, hidden_dim: int=300):
@@ -396,7 +396,7 @@ class Actor(nn.Module):
         self.fc1 = nn.Linear(input_dim, hidden_dim)
         self.fc2 = nn.Linear(hidden_dim, hidden_dim)
         self.fc3 = nn.Linear(hidden_dim, hidden_dim)
-        self.act = nn.ELU()  # nn.ReLU()
+        self.act = nn.ReLU()  # nn.ELU()  # 
         self.actor_mean = nn.Linear(hidden_dim, action_dim)
         self.actor_std = nn.Linear(hidden_dim, action_dim)
         self.tanh = nn.Tanh()
@@ -414,6 +414,8 @@ class Actor(nn.Module):
 
     def forward(self, h, s):
         """
+
+        Value network: v_Psi(s_t)
         
         See Dreamer eq. 3
         a_tau = tanh(mu_phi(s_tau) + sigma_phi(s_tau) epsilon), epsilon ~ Normal(0, I)

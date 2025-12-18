@@ -14,7 +14,7 @@ def parse_args():
     parser = argparse.ArgumentParser()
 
     parser.add_argument('--seed', type=int, default=42, help='Random seed')
-    parser.add_argument('--epochs', type=int, default=5, help='Number training epochs')
+    parser.add_argument('--epochs', type=int, default=10, help='Number training epochs')
     parser.add_argument('--steps_per_epoch', type=int, default=500, help='Number of batch samples per epoch')
     parser.add_argument('--buffer_len', type=int, default=200, help='Number of frames in replay buffer') # TODO: put back to 1000
     parser.add_argument('--n_buffer_ep', type=int, default=5, help='Number of episodes to simulate in replay buffer')
@@ -142,7 +142,7 @@ def main(args):
         print(f'Creating Replay Buffer...')
     buffer = Buffer(seed=seed, n_frames=args.buffer_len)
     # buffer.create_dataset(args.n_buffer_ep, verbose=args.verbose)
-    # # save the dataset for now...
+    # # # save the dataset for now...
     # dataset = buffer.episodes
     # with open("dataset.pkl", "wb") as f:
     #     pickle.dump(dataset, f)
@@ -156,7 +156,7 @@ def main(args):
     # model, and action model models using Adam (Kingma and Ba, 2014) with learning
     # rates 6×10−4, 8×10−5, 8×10−5, respectively and scale down gradient norms that
     # exceed 100."
-    optimizer = torch.optim.Adam(model.parameters(), lr=6e-4) #1e-3
+    optimizer = torch.optim.Adam(model.parameters(), lr=1e-4) #6e-4  #1e-3 
 
     criterion = DynamicsLoss()
 
