@@ -1,6 +1,6 @@
 from loss import DynamicsLoss
-from models import WorldModel
-from models import RSSM
+from world_model import WorldModel
+from world_model import RSSM
 import pytest
 import torch
 
