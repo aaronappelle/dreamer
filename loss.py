@@ -57,7 +57,7 @@ class DynamicsLoss(nn.Module):
 
 
 def lambda_return(rewards: torch.Tensor, values:torch.Tensor,
-                    bootstrap: torch.Tensor, gamma: float=1.0, lam: float=1.0):
+                    bootstrap: torch.Tensor, gamma: float=0.99, lam: float=0.95):
     """
     Computes the lambda-return, using the simplified recursive form
     V_lambda(s_tau) = r_tau + gamma(1-lambda) v(s_{tau+1}) + gamma*lambda V_lambda(s_{tau+1})
@@ -67,6 +67,9 @@ def lambda_return(rewards: torch.Tensor, values:torch.Tensor,
     instead of O(H)
 
     Original theory from Sutton 1988: https://link.springer.com/article/10.1007/bf00115009
+
+    Appendix A, Hyper Parameters:
+    "We compute the V_lambda targets with gamma = 0.99 and lambda = 0.95."
     
     Args:
         rewards: (H, B) sequence of predicted rewards r_tau: [r_1, r_2, ..., r_H]
@@ -102,6 +105,26 @@ class ActorLoss(nn.Module):
     def __init__(self):
         super().__init__()
     
+    def forward(self, V_lam):
+        # V_lam = lambda_return(rewards, values, bootstrap)
+        return -V_lam.mean()
+
+
+class CriticLoss(nn.Module):
+    def __init__(self):
+        super().__init__()
+
+    def forward(self, values, V_lam):
+        # V_lam = lambda_return(rewards, values, bootstrap)
+
+        # IMPORTANT:
+        # "The value model is updated to regress the targets, around which we stop
+        # the gradient as typical"
+        # use .detach() on the targets to prevent the Critic from changing its 
+        # predictions to move V_lam closer to v_phi(s_tau) rather than improving
+        # accuracy, as it should
+        return 0.5 * torch.mean((values - V_lam.detach()).pow(2))
+
 
 
     
