@@ -123,9 +123,9 @@ class DreamerAgent(nn.Module):
         for key in outputs[0].keys():
             res[key] = torch.stack([x[key] for x in outputs], dim=1)
         
-        h_dreamed = torch.stack(res['h']).view(-1, rssm.hidden_size)  # (horizon*B, hidden_size)
-        s_dreamed = torch.stack(res['s']).view(-1, rssm.latent_dim)  # (horizon*B, latent_dim)
-        a_dreamed = torch.stack(res['a']).view(H, B, -1)
+        h_dreamed = res['h'].view(-1, rssm.hidden_size)  # (horizon*B, hidden_size)
+        s_dreamed = res['s'].view(-1, rssm.latent_dim)  # (horizon*B, latent_dim)
+        a_dreamed = res['a'].view(H, B, -1)
         r_dreamed = reward(h_dreamed, s_dreamed).view(H, B, 1)
         v_dreamed = self.critic(h_dreamed, s_dreamed).view(H, B, 1)
 
