@@ -1,7 +1,7 @@
 from buffer import Buffer
 import numpy as np
 from loss import DynamicsLoss
-from models import WorldModel
+from world_model import WorldModel
 import torch
 import random
 import os
