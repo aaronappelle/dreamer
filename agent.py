@@ -1,5 +1,6 @@
 import torch
 import torch.nn as nn
+from world_model import WorldModel
 
 class Actor(nn.Module):
     """
@@ -11,10 +12,10 @@ class Actor(nn.Module):
     Policy network: q_phi(a_t | s_t)
     
     """
-    def __init__(self, action_dim: int=3, latent_dim: int=30, hidden_dim: int=300):
+    def __init__(self, action_dim: int=3, latent_dim: int=30, rssm_hidden: int=200, hidden_dim: int=300):
         super().__init__()
 
-        input_dim = latent_dim + hidden_dim
+        input_dim = latent_dim + rssm_hidden
         self.fc1 = nn.Linear(input_dim, hidden_dim)
         self.fc2 = nn.Linear(hidden_dim, hidden_dim)
         self.fc3 = nn.Linear(hidden_dim, hidden_dim)
@@ -83,3 +84,51 @@ class Critic(nn.Module):
         x = self.act(self.fc3(x))
         x = self.out(x)
         return x
+
+
+class DreamerAgent(nn.Module):
+    def __init__(self):
+        super().__init__()
+
+        self.actor = Actor()
+        self.critic = Critic()
+
+    def imagine(self, world_model: WorldModel, h_start: torch.Tensor, s_start:
+        torch.Tensor, H: int=15):
+        """
+        Rollout in the learned world model.
+
+        Args:
+            world_model: The pretrained WorldModel used to dream into the future
+            h_start: (B, hidden_size)
+            s_start: (B, latent_dim)
+            H: horizon of rollout
+        """
+
+        rssm = world_model.rssm
+        reward = world_model.reward
+        h_t, s_t = h_start, s_start
+        B = h_start.size(0)
+
+        outputs = []
+        for _ in range(H):
+            a_t = self.actor(h_t, s_t)
+            # Making sure to pass embed=None for open loop rollout, no observations
+            s_next, h_next, _, _, _, _ = rssm.step(s_t, h_t, a_t, embed=None)
+            outputs.append({'a': a_t, 's': s_next, 'h': h_next})
+            h_t = h_next
+            s_t = s_next
+
+        res = {}
+        for key in outputs[0].keys():
+            res[key] = torch.stack([x[key] for x in outputs], dim=1)
+        
+        h_dreamed = torch.stack(res['h']).view(-1, rssm.hidden_size)  # (horizon*B, hidden_size)
+        s_dreamed = torch.stack(res['s']).view(-1, rssm.latent_dim)  # (horizon*B, latent_dim)
+        a_dreamed = torch.stack(res['a']).view(H, B, -1)
+        r_dreamed = reward(h_dreamed, s_dreamed).view(H, B, 1)
+        v_dreamed = self.critic(h_dreamed, s_dreamed).view(H, B, 1)
+
+        return h_dreamed, s_dreamed, r_dreamed, v_dreamed, a_dreamed
+
+
