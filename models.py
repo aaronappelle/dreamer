@@ -148,7 +148,7 @@ class RSSM(nn.Module):
         # Used for "Imagination" (predicting ahead without seeing images)
         # Input: h_t -> Output: mu, logvar of s_t
         self.fc_prior = nn.Linear(hidden_size, hidden_size)
-        self.act = nn.ELU()  # nn.ReLU()
+        self.act = nn.ReLU()  # nn.ELU()
         self.prior_mu = nn.Linear(hidden_size, latent_dim)
         self.prior_logvar = nn.Linear(hidden_size, latent_dim)
 
@@ -375,3 +375,58 @@ class WorldModel(nn.Module):
 
         return recon, r_pred, res
 
+
+
+class Actor(nn.Module):
+    """
+    
+    "The action model outputs a tanh mean scaled by a factor of 5 and a softplus
+    standard deviation for the Normal distribution that is then transformed
+    using tanh" - Dreamer, Appendix A, Model components
+
+    policy q_phi(a_t | s_t)
+    
+    """
+    def __init__(self, action_dim: int=3, latent_dim: int=30, hidden_dim: int=200):
+        super().__init__()
+
+        self.input_dim = latent_dim + hidden_dim
+        self.fc = nn.Linear(self.input_dim, hidden_dim)
+        self.act = nn.ELU()  # nn.ReLU()
+        self.actor_mean = nn.Linear(hidden_dim, action_dim)
+        self.actor_std = nn.Linear(hidden_dim, action_dim)
+        self.tanh = nn.Tanh()
+        self.softp = nn.Softplus()
+
+    def reparam(self, mu, sigma):
+        """
+        The action model outputs a tanh mean scaled by a factor of 5 and a softplus standard deviation for the Normal distribution that is then transformed using tanh.
+        """
+        
+        z = mu + sigma * torch.randn_like(mu)  # randn_like uses same device as mu
+        z = self.tanh(z)
+        return z
+        
+
+    def forward(self, h, s):
+        """
+        Args:
+            h: Deterministic state h_t
+            s: Stochastic state s_t
+        Returns:
+            
+        """
+        x = torch.cat([h, s], dim=1)
+        x = self.fc(x)
+        x = self.act(x)
+
+        # "The action model outputs a tanh mean scaled by a factor of 5..."
+        mu = self.actor_mean(x)
+        mu = 5 * self.tanh(mu)
+        # "...and a softplus standard deviation for the Normal distribution that is then transformed using tanh"
+        sigma = self.actor_std(x)
+        sigma = self.softp(sigma)
+
+        z = self.reparam(mu, sigma)
+
+        return z
