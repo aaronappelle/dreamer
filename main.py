@@ -162,6 +162,9 @@ def main(args):
     opt_actor = torch.optim.Adam(dreamer_agent.actor.parameters(), lr=8e-5)
     opt_critic = torch.optim.Adam(dreamer_agent.critic.parameters(), lr=8e-5)
 
+    horizon = 15
+    batch_size = 50
+
     crit_dyn = DynamicsLoss()
     crit_act = ActorLoss()
     crit_critic = CriticLoss()
@@ -178,7 +181,7 @@ def main(args):
             
             ## Draw B data sequences {(a_t, o_t, r_t)}_{t=k}^{k+L} from the dataset
             # default batch size, seq_length = 50, 50
-            obs, acts, rews, _ = buffer.sample()
+            obs, acts, rews, _ = buffer.sample(batch_size=batch_size)
 
             obs = torch.tensor(obs, dtype=torch.float32).to(device) / 255.0
             acts = torch.tensor(acts, dtype=torch.float32).to(device)
@@ -212,10 +215,14 @@ def main(args):
             # Agent thru World Model in this step
             h_start = res['h'].detach().view(-1, world_model.rssm.hidden_size)
             s_start = res['s'].detach().view(-1, world_model.rssm.latent_dim)
-            h_dreamed, s_dreamed, r_dreamed, v_dreamed, a_dreamed = dreamer_agent.imagine(
+            h_dreamed, s_dreamed, a_dreamed = dreamer_agent.imagine(
                 world_model=world_model,
-                h_start=h_start, s_start=s_start, H=15
-            ) ## Predict rewards E[q_theta(r_t | s_t)] and values v_psi(s_t)
+                h_start=h_start, s_start=s_start, H=horizon
+            )
+            
+            ## Predict rewards E[q_theta(r_t | s_t)] and values v_psi(s_t)
+            r_dreamed = world_model.reward(h_dreamed, s_dreamed).view(horizon, -1, 1) # (horizon, B*T=2500, 1)
+            v_dreamed = dreamer_agent.critic(h_dreamed, s_dreamed).view(horizon, -1, 1) # (horizon, B*T=2500, 1)
 
             ## Compute value estimates V_lambda(s_t)
             bootstrap = v_dreamed[-1, :]  # v_dreamed: (H, B, 1) -> bootstrap (B, 1)
@@ -224,12 +231,18 @@ def main(args):
             ## Update phi (action model params) using action learning
             phi_loss = crit_act(V_lam)
             opt_actor.zero_grad()
-            phi_loss.backward(retain_graph=True)  # retain b/c Pytorch frees the computation graph after .backward by default, but we need it to backprop through v_dreamed to update critic weights
+            phi_loss.backward()
             torch.nn.utils.clip_grad_norm_(dreamer_agent.actor.parameters(), max_norm=100.0)
             opt_actor.step()
             epoch_loss_phi += phi_loss.item()
 
             ## Update psi (critic model params) using value learning
+            # IMPORTANT: Gradient isolation:
+            # detach posterior states (h_start, s_start) so Agent loss doesn't update World Model.
+            # Recompute v_dreamed with detached imagination states for Critic loss so critic learns to evaluate states, not change them (no gradients to Actor).
+            # (avoids stale graph error after actor weights are updated)
+            h_start, s_start = h_dreamed.detach(),  s_dreamed.detach()
+            v_dreamed = dreamer_agent.critic(h_start, s_start).view(horizon, -1, 1) # (horizon, B*T=2500, 1)
             psi_loss = crit_critic(v_dreamed, V_lam)
             opt_critic.zero_grad()
             psi_loss.backward()

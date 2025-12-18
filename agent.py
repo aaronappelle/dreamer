@@ -106,7 +106,7 @@ class DreamerAgent(nn.Module):
         """
 
         rssm = world_model.rssm
-        reward = world_model.reward
+        # reward = world_model.reward
         h_t, s_t = h_start, s_start
         B = h_start.size(0)
 
@@ -126,9 +126,9 @@ class DreamerAgent(nn.Module):
         h_dreamed = res['h'].view(-1, rssm.hidden_size)  # (horizon*B, hidden_size)
         s_dreamed = res['s'].view(-1, rssm.latent_dim)  # (horizon*B, latent_dim)
         a_dreamed = res['a'].view(H, B, -1)
-        r_dreamed = reward(h_dreamed, s_dreamed).view(H, B, 1)
-        v_dreamed = self.critic(h_dreamed, s_dreamed).view(H, B, 1)
+        # r_dreamed = reward(h_dreamed, s_dreamed).view(H, B, 1)
+        # v_dreamed = self.critic(h_dreamed, s_dreamed).view(H, B, 1)
 
-        return h_dreamed, s_dreamed, r_dreamed, v_dreamed, a_dreamed
+        return h_dreamed, s_dreamed, a_dreamed
 
 
