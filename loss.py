@@ -52,3 +52,56 @@ class DynamicsLoss(nn.Module):
             self.KL(prior_mu, prior_logvar, post_mu, post_logvar))
         
         return loss
+
+
+
+
+def lambda_return(rewards: torch.Tensor, values:torch.Tensor,
+                    bootstrap: torch.Tensor, gamma: float=1.0, lam: float=1.0):
+    """
+    Computes the lambda-return, using the simplified recursive form
+    V_lambda(s_tau) = r_tau + gamma(1-lambda) v(s_{tau+1}) + gamma*lambda V_lambda(s_{tau+1})
+
+    See, e.g. https://ai.stackexchange.com/questions/11783/how-can-the-lambda-return-be-defined-recursively for derivation from the form given in the
+    Dreamer paper, which does not flatten the recursion and would result in an O(H^2) implementation
+    instead of O(H)
+
+    Original theory from Sutton 1988: https://link.springer.com/article/10.1007/bf00115009
+    
+    Args:
+        rewards: (H, B) sequence of predicted rewards r_tau: [r_1, r_2, ..., r_H]
+        values: (H, B) sequence of predicted values v_psi(s_tau): [v_1, v_2, ..., v_H]
+        bootstrap: (B,) value of state after the horizon v_{H+1}
+            initializes V_lambda(s_H) ~= v(s_H)
+        gamma: (float) discount factor
+        lam: (float) weighting parameter
+    """
+    H = rewards.size(0)
+    # V_lambda(s_{tau+1})
+    V_lambda_next = bootstrap
+    # append bootstrap values (B, 1) to values (H, B)
+    # bootstrap.unsuqeeze(0) -> (1, B)
+    values = torch.concat((values, bootstrap.unsqueeze(0)), dim=0)
+    res = []
+    for tau in range(H-1, -1, -1):
+        # Get r_tau
+        r_tau = rewards[tau]
+        # Get v(s_{tau+1}):
+        v_next = values[tau+1]
+        # V_lambda(s_tau)
+        V_lam_s_t = r_tau + gamma * (1-lam) * v_next + gamma * lam * V_lambda_next
+        # save result
+        res.append(V_lam_s_t)
+        V_lambda_next = V_lam_s_t
+    
+    return torch.stack(res[::-1], dim=0)
+
+
+
+class ActorLoss(nn.Module):
+    def __init__(self):
+        super().__init__()
+    
+
+
+    
