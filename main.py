@@ -1,7 +1,8 @@
 from buffer import Buffer
 import numpy as np
-from loss import DynamicsLoss
+from loss import DynamicsLoss, ActorLoss, CriticLoss, lambda_return
 from world_model import WorldModel
+from agent import Critic, DreamerAgent
 import torch
 import random
 import os
@@ -150,21 +151,32 @@ def main(args):
         buffer.episodes = pickle.load(f)
 
 
-    # Initialize model
-    model = WorldModel().to(device)
+    # Initialize models
+    world_model = WorldModel().to(device)
+    dreamer_agent = DreamerAgent().to(device)
     # "We draw batches of 50 sequences of length 50 to train the world model, value
     # model, and action model models using Adam (Kingma and Ba, 2014) with learning
     # rates 6×10−4, 8×10−5, 8×10−5, respectively and scale down gradient norms that
     # exceed 100."
-    optimizer = torch.optim.Adam(model.parameters(), lr=1e-4) #6e-4  #1e-3 
+    opt_wm = torch.optim.Adam(world_model.parameters(), lr=6e-4)
+    opt_actor = torch.optim.Adam(dreamer_agent.actor.parameters(), lr=8e-5)
+    opt_critic = torch.optim.Adam(dreamer_agent.critic.parameters(), lr=8e-5)
 
-    criterion = DynamicsLoss()
-
+    crit_dyn = DynamicsLoss()
+    crit_act = ActorLoss()
+    crit_critic = CriticLoss()
+    ##### Loop until convergence #####
     for epoch in range(args.epochs):
         
-        epoch_loss = 0.0
-
+        epoch_loss_theta = 0.0
+        epoch_loss_phi = 0.0
+        epoch_loss_psi = 0.0
+        ##### Loop update steps C=1..C #####
         for step in tqdm(range(args.steps_per_epoch), desc=f"Epoch {epoch} steps"):
+            
+            ##### Dynamics learning #####
+            
+            ## Draw B data sequences {(a_t, o_t, r_t)}_{t=k}^{k+L} from the dataset
             # default batch size, seq_length = 50, 50
             obs, acts, rews, _ = buffer.sample()
 
@@ -173,35 +185,68 @@ def main(args):
             rews = torch.tensor(rews, dtype=torch.float32).unsqueeze(-1).to(device) # (B, T, 1)
                 
 
+            ## Compute model states s_t ~ p_theta(s_t | s_{t-1}, a_{t-1}, o_t)
             # forward pass through world model
-            recon, r_pred, res = model(obs, acts)
+            recon, r_pred, res = world_model(obs, acts)
             
-            # Permute target obs to match recon shape (B, T, C, H, W) for loss calculation
+            ## Permute target obs to match recon shape (B, T, C, H, W) for loss calculation
             # obs is (B, T, H, W, C) -> target needs to be (B, T, C, H, W)
             target = obs.permute(0, 1, 4, 2, 3)
 
             # loss
-            loss = criterion(target, recon, rews, r_pred, 
+            theta_loss = crit_dyn(target, recon, rews, r_pred, 
                                 res['prior_mu'], res['prior_logvar'],
                                 res['post_mu'], res['post_logvar'])
 
-            optimizer.zero_grad()
-            loss.backward()
-
+            ## Update theta (world model params) using representation learning
+            opt_wm.zero_grad()
+            theta_loss.backward()
             # Dreamer: "scale down gradient norms that exceed 100"
-            torch.nn.utils.clip_grad_norm_(model.parameters(), max_norm=100.0)
-            
-            optimizer.step()
-            
-            epoch_loss += loss.item()
+            torch.nn.utils.clip_grad_norm_(world_model.parameters(), max_norm=100.0)
+            opt_wm.step()
+            epoch_loss_theta += theta_loss.item()
 
-        avg_loss = epoch_loss / args.steps_per_epoch
-        print(f"Epoch {epoch}: Average Loss {avg_loss:.4f}")
+            ##### Behavior learning #####
+            ## Imagine trajectories {(s_t, a_t)}_{t=t}^{t+H} from the dataset
+            # Important: detatch tensor so grads don't flow back from
+            # Agent thru World Model in this step
+            h_start = res['h'].detach().view(-1, world_model.rssm.hidden_size)
+            s_start = res['s'].detach().view(-1, world_model.rssm.latent_dim)
+            h_dreamed, s_dreamed, r_dreamed, v_dreamed, a_dreamed = dreamer_agent.imagine(
+                world_model=world_model,
+                h_start=h_start, s_start=s_start, H=15
+            ) ## Predict rewards E[q_theta(r_t | s_t)] and values v_psi(s_t)
+
+            ## Compute value estimates V_lambda(s_t)
+            bootstrap = v_dreamed[-1, :]  # v_dreamed: (H, B, 1) -> bootstrap (B, 1)
+            V_lam = lambda_return(r_dreamed, v_dreamed, bootstrap)
+
+            ## Update phi (action model params) using action learning
+            phi_loss = crit_act(V_lam)
+            opt_actor.zero_grad()
+            phi_loss.backward(retain_graph=True)  # retain b/c Pytorch frees the computation graph after .backward by default, but we need it to backprop through v_dreamed to update critic weights
+            torch.nn.utils.clip_grad_norm_(dreamer_agent.actor.parameters(), max_norm=100.0)
+            opt_actor.step()
+            epoch_loss_phi += phi_loss.item()
+
+            ## Update psi (critic model params) using value learning
+            psi_loss = crit_critic(v_dreamed, V_lam)
+            opt_critic.zero_grad()
+            psi_loss.backward()
+            torch.nn.utils.clip_grad_norm_(dreamer_agent.critic.parameters(), max_norm=100.0)
+            opt_critic.step()
+            epoch_loss_psi += psi_loss.item()
+
+        avg_loss_theta = epoch_loss_theta / args.steps_per_epoch
+        avg_loss_phi = epoch_loss_phi / args.steps_per_epoch
+        avg_loss_psi = epoch_loss_psi / args.steps_per_epoch
+        print(f"Epoch {epoch} Avg Loss: Theta {avg_loss_theta:.4f}, Phi {avg_loss_phi:.4f}, Psi {avg_loss_psi:.4f}")
 
         # Run visual sanity check once per epoch
-        sanity_check(model, buffer, device, epoch)
+        sanity_check(world_model, buffer, device, epoch)
 
-        torch.save(model.state_dict(), f"checkpoints/world_model_epochs_{epoch}.pth")
+        torch.save(world_model.state_dict(), f"checkpoints/world_epoch_{epoch}.pth")
+        torch.save(dreamer_agent.state_dict(), f"checkpoints/agent_epoch_{epoch}.pth")
 
     print('DONE')
 
