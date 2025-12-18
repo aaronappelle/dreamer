@@ -258,6 +258,8 @@ def main(args):
         # Run visual sanity check once per epoch
         sanity_check(world_model, buffer, device, epoch)
 
+        if not os.path.exists('checkpoints'):
+            os.makedirs('checkpoints')
         torch.save(world_model.state_dict(), f"checkpoints/world_epoch_{epoch}.pth")
         torch.save(dreamer_agent.state_dict(), f"checkpoints/agent_epoch_{epoch}.pth")
 
