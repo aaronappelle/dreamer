@@ -30,7 +30,10 @@ Tested on single NIVIDIA H200 GPU using the `Hopper` gymnasium environment.
 - [x] Gym wrapper (64x64 RGB, action normalization, action repeat)
 - [x] World model (CNN encoder/decoder, RSSM)
 - [x] Actor-Critic agent with latent imagination
-- [x] Training loop integration
+- [x] Training loop
+- [x] Tests for buffer
+- [x] Tests for world model
+- [ ] Tests for agent
 - [ ] Weights & biases integration
 - [ ] Replicate all experiments from the paper
 - [ ] Multi-GPU training
