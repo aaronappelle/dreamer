@@ -265,31 +265,6 @@ def main(args):
 
     print('DONE')
 
-    # Initialize neural network parameters (theta, phi, psi) randomly
-
-    ##### Loop until convergence #####
-
-        ##### Loop update steps C=1..C #####
-
-            ##### Dynamics learning #####
-
-            # Draw B data sequences {(a_t, o_t, r_t)}_{t=k}^{k+L} from the dataset
-
-            # Compute model states s_t ~ p_theta(s_t | s_{t-1}, a_{t-1}, o_t)
-
-            # Update theta using representation learning
-
-            ##### Behavior learning #####
-
-            # Imagine trajectories {(s_t, a_t)}_{t=t}^{t+H} from the dataset
-
-            # Predict rewards E[q_theta(r_t | s_t)] and values v_psi(s_t)
-
-            # Compute value estimates V_lambda(s_t)
-
-            # Update phi using action learning
-
-            # Update psi using value learning
 
         ##### Environment interaction #####
         
