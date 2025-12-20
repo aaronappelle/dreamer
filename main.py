@@ -16,10 +16,11 @@ def parse_args():
 
     parser.add_argument('--seed', type=int, default=42, help='Random seed')
     parser.add_argument('--epochs', type=int, default=10, help='Number training epochs')
-    parser.add_argument('--steps_per_epoch', type=int, default=500, help='Number of batch samples per epoch')
-    parser.add_argument('--buffer_len', type=int, default=200, help='Number of frames in replay buffer') # TODO: put back to 1000
+    parser.add_argument('--steps_per_epoch', type=int, default=100, help='Number of batch samples per epoch')
+    parser.add_argument('--buffer_len', type=int, default=2000, help='Number of frames in replay buffer')
     parser.add_argument('--n_buffer_ep', type=int, default=5, help='Number of episodes to simulate in replay buffer')
     parser.add_argument('--verbose', action='store_true', default=False, help='Enable verbose output')
+    parser.add_argument('--explore_vis_freq', type=int, default=10, help='Frequency (epochs) for exploration visualization GIF')
 
     return parser.parse_args()
 
@@ -34,9 +35,10 @@ def seed(SEED):
     # For hash seeds
     os.environ['PYTHONHASHSEED'] = str(SEED)
 
-def sanity_check(model, buffer, device, epoch, save_dir='figures'):
+def sanity_check(model: WorldModel, buffer: Buffer,
+                device: str, epoch: int, save_dir='figures'):
     """
-    Runs a visual sanity check:
+    Runs a visual sanity check of the world model:
     1. Feeds 50 steps of data to the model (posterior).
     2. Predicts the next 10 steps open-loop (prior).
     3. Generates a side-by-side GIF of Ground Truth vs Reconstruction.
@@ -143,7 +145,7 @@ def main(args):
         print(f'Creating Replay Buffer...')
     buffer = Buffer(seed=seed, n_frames=args.buffer_len)
     # buffer.create_dataset(args.n_buffer_ep, verbose=args.verbose)
-    # # # save the dataset for now...
+    # # # # save the dataset for now...
     # dataset = buffer.episodes
     # with open("dataset.pkl", "wb") as f:
     #     pickle.dump(dataset, f)
@@ -263,24 +265,27 @@ def main(args):
         torch.save(world_model.state_dict(), f"checkpoints/world_epoch_{epoch}.pth")
         torch.save(dreamer_agent.state_dict(), f"checkpoints/agent_epoch_{epoch}.pth")
 
-    print('DONE')
-
-
         ##### Environment interaction #####
+
+        new_ep = buffer.create_exploration(agent=dreamer_agent,
+                                            world_model=world_model,
+                                            device=device,
+                                            verbose=args.verbose)
+                # NOTE: seed is handled/incremented by buffer
+        ## Add experience to dataset
+        buffer.episodes.append(new_ep)
+
+        # Save exploration visualization every N epochs
+        if args.explore_vis_freq > 0 and epoch % args.explore_vis_freq == 0:
+            explore_dir = 'figures/exploration'
+            if not os.path.exists(explore_dir):
+                os.makedirs(explore_dir)
+            explore_path = os.path.join(explore_dir, f'explore_epoch_{epoch}.gif')
+            new_ep.to_gif(explore_path)
+            print(f'Saved exploration visualization to {explore_path}')
         
-        # Reset environment
 
-        ##### Loop time steps T=1..T #####
-
-            # Compute model states s_t ~ p_theta(s_t | s_{t-1}, a_{t-1}, o_t)
-
-            # Compute action a_t ~ q_phi(a_t | s_t)
-
-            # Add exploration noise to action
-
-            # Execute action and observe reward r_t and next observation o_{t+1}
-
-        # Add experience to dataset
+    print('DONE')
 
 if __name__ == "__main__":
     args = parse_args()
