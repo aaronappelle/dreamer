@@ -171,8 +171,6 @@ class Buffer:
         return env
 
     def create_episode(self, seed: int = None, verbose: bool=False):
-        if seed is None:
-            seed = self.seed + self.ep_count
         """
         Runs a full episode and stores it.
 
@@ -184,6 +182,9 @@ class Buffer:
         Appendix A. Discrete control
         'We predict the discount factor from the latent state with a binary classifier that is trained towards the soft labels of 0 and gamma'
         """
+        if seed is None:
+            seed = self.seed + self.ep_count
+        
         observations, actions, rewards, discounts = [], [], [], []
 
         obs, info = self.env.reset(seed=seed)

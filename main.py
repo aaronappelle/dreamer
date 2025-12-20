@@ -24,7 +24,7 @@ def parse_args():
 
     return parser.parse_args()
 
-def seed(SEED):
+def set_seed(SEED):
     random.seed(SEED)
     np.random.seed(SEED)
     torch.manual_seed(SEED)
@@ -293,5 +293,5 @@ def main(args):
 
 if __name__ == "__main__":
     args = parse_args()
-    seed(args.seed)
+    set_seed(args.seed)
     main(args)
