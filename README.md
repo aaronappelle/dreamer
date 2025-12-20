@@ -40,6 +40,7 @@ Tested on single NIVIDIA H200 GPU using the `Hopper` gymnasium environment.
 - [ ] Additional Gymnasium environments (Walker, Cheetah, etc.)
 - [ ] Evaluation benchmarks and episode return tracking
 - [ ] Resume training from checkpoints
+- [ ] Additional cleanup and reorganization for clarity
 
 ## Comparison to Other Implementations
 
