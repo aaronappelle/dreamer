@@ -4,6 +4,9 @@ import cv2
 from dataclasses import dataclass
 import os
 from tqdm import tqdm
+import torch
+from agent import DreamerAgent
+from world_model import WorldModel
 os.environ["MUJOCO_GL"] = "egl"
 
 
@@ -151,7 +154,7 @@ class Buffer:
 
     def create_episode(self, seed: int = None, verbose: bool=False):
         if seed is None:
-            seed = self.seed
+            seed = self.seed + self.ep_count
         """
         Runs a full episode and stores it.
 
@@ -242,3 +245,87 @@ class Buffer:
             batch_discount.append(ep.discount[start:end])
 
         return np.array(batch_obs), np.array(batch_act), np.array(batch_reward), np.array(batch_discount)
+
+    def create_exploration(self,
+                            agent: DreamerAgent,
+                            world_model: WorldModel,
+                            device: str='cuda',
+                            seed: int=None,
+                            verbose: bool=False):
+        if seed is None:
+            seed = self.seed + self.ep_count
+        """
+        Allows the agent to explore in the real environment using its learned
+        policy. 
+
+        Appendix A, Environment Interaction: 
+        "We iterate between 100 training steps and collecting 1 episode by executing the predicted mode action with Normal(0,0.3) exploration noise"
+        """
+        observations, actions, rewards, discounts = [], [], [], []
+        
+        ## Reset environment
+        obs, info = self.env.reset(seed=seed)
+        done = False
+
+
+        h_start = torch.zeros(1, world_model.rssm.hidden_size).to(device)
+        s_start = torch.zeros(1, world_model.rssm.latent_dim).to(device)
+        a_start = torch.zeros(1, agent.actor.action_dim).to(device)
+
+        h_t, s_t, a_t = h_start, s_start, a_start
+        
+        ##### Loop time steps T=1..T #####
+        pbar = tqdm(total=self.n_frames//2, desc="Episode steps", disable=not verbose)
+        while not done:
+            o_t = torch.tensor(obs, dtype=torch.float32)
+            o_t = o_t.permute(2,0,1) # (H, W, C) -> (C, H, W)
+            o_t = o_t.unsqueeze(0) # (C, H, W) -> (1, C, H, W)
+            o_t = o_t.to(device) / 255.0
+            with torch.no_grad():
+                emb = world_model.encoder(o_t) # (T, 1024)
+
+                ## Compute model states s_t ~ p_theta(s_t | s_{t-1}, a_{t-1}, o_t)
+                s_next, h_next, _, _, _, _ = world_model.rssm.step(
+                    s_t, h_t, a_t, embed=emb)
+
+                # Dreamer, Appendix A
+                # "We iterate between 100 training steps and collecting 1 episode by executing the predicted mode action with Normal(0,0.3) exploration noise"
+                act = agent.actor(h_next, s_next)
+                a_next = act + torch.randn_like(act) * 0.3
+                
+                # OPTIONAL: does the gym env automatically do this?
+                # act is guaranteed to be [-1,1] because of tanh, but we are adding noise, so it's possible to go outside
+                # a_t = torch.clamp(a_t, -1.0, 1.0)
+            
+            act_next = a_next.cpu().numpy().flatten()
+            obs_next, reward, terminated, truncated, info = self.env.step(act_next)
+            
+            observations.append(obs)
+            actions.append(act_next)
+            rewards.append(reward)
+
+            # Discount is 0.0 if terminated, 1.0 otherwise (even if truncated)
+            discount = 0.0 if terminated else 1.0
+            discounts.append(discount)
+            
+            done = terminated or truncated  # truncated is True if longer than n_frames
+
+            s_t = s_next
+            h_t = h_next
+            a_t = a_next
+            obs = obs_next
+
+            pbar.update(1)
+        pbar.close()
+
+        self.ep_count += 1
+
+        ep = Episode(
+            observation=np.array(observations),
+            action=np.array(actions),
+            reward=np.array(rewards),
+            discount=np.array(discounts),
+            terminated=terminated,
+            truncated=truncated
+        )
+        return ep

@@ -16,6 +16,7 @@ class Actor(nn.Module):
         super().__init__()
 
         input_dim = latent_dim + rssm_hidden
+        self.action_dim = action_dim
         self.fc1 = nn.Linear(input_dim, hidden_dim)
         self.fc2 = nn.Linear(hidden_dim, hidden_dim)
         self.fc3 = nn.Linear(hidden_dim, hidden_dim)
