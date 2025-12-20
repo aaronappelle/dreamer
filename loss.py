@@ -11,7 +11,7 @@ class DynamicsLoss(nn.Module):
 
     def recon_rew(self, r, r_pred):
         return torch.mean((r - r_pred).pow(2))
-    
+
     def KL(self, prior_mu, prior_logvar, post_mu, post_logvar):
         """
         Ref: https://en.wikipedia.org/wiki/Kullback%E2%80%93Leibler_divergence#Multivariate_normal_distributions
@@ -27,9 +27,13 @@ class DynamicsLoss(nn.Module):
         prior_var = torch.exp(prior_logvar)
         post_var = torch.exp(post_logvar)
 
-        div = 0.5 * (prior_logvar - post_logvar + (
-            (post_var + (post_mu - prior_mu).pow(2)) / prior_var) - 1.0)
-        
+        div = 0.5 * (
+            prior_logvar
+            - post_logvar
+            + ((post_var + (post_mu - prior_mu).pow(2)) / prior_var)
+            - 1.0
+        )
+
         div = torch.sum(div, dim=-1)
 
         # "Free Nats"
@@ -45,19 +49,26 @@ class DynamicsLoss(nn.Module):
 
         return kl
 
-    def forward(self, o, o_recon, r, r_pred, prior_mu, prior_logvar, post_mu, post_logvar):
-        
-        loss = (self.recon_obs(o, o_recon) +
-            self.recon_rew(r, r_pred) +
-            self.KL(prior_mu, prior_logvar, post_mu, post_logvar))
-        
+    def forward(
+        self, o, o_recon, r, r_pred, prior_mu, prior_logvar, post_mu, post_logvar
+    ):
+
+        loss = (
+            self.recon_obs(o, o_recon)
+            + self.recon_rew(r, r_pred)
+            + self.KL(prior_mu, prior_logvar, post_mu, post_logvar)
+        )
+
         return loss
 
 
-
-
-def lambda_return(rewards: torch.Tensor, values:torch.Tensor,
-                    bootstrap: torch.Tensor, gamma: float=0.99, lam: float=0.95):
+def lambda_return(
+    rewards: torch.Tensor,
+    values: torch.Tensor,
+    bootstrap: torch.Tensor,
+    gamma: float = 0.99,
+    lam: float = 0.95,
+):
     """
     Computes the lambda-return, using the simplified recursive form
     V_lambda(s_tau) = r_tau + gamma(1-lambda) v(s_{tau+1}) + gamma*lambda V_lambda(s_{tau+1})
@@ -70,7 +81,7 @@ def lambda_return(rewards: torch.Tensor, values:torch.Tensor,
 
     Appendix A, Hyper Parameters:
     "We compute the V_lambda targets with gamma = 0.99 and lambda = 0.95."
-    
+
     Args:
         rewards: (H, B) sequence of predicted rewards r_tau: [r_1, r_2, ..., r_H]
         values: (H, B) sequence of predicted values v_psi(s_tau): [v_1, v_2, ..., v_H]
@@ -86,25 +97,24 @@ def lambda_return(rewards: torch.Tensor, values:torch.Tensor,
     # bootstrap.unsuqeeze(0) -> (1, B)
     values = torch.concat((values, bootstrap.unsqueeze(0)), dim=0)
     res = []
-    for tau in range(H-1, -1, -1):
+    for tau in range(H - 1, -1, -1):
         # Get r_tau
         r_tau = rewards[tau]
         # Get v(s_{tau+1}):
-        v_next = values[tau+1]
+        v_next = values[tau + 1]
         # V_lambda(s_tau)
-        V_lam_s_t = r_tau + gamma * (1-lam) * v_next + gamma * lam * V_lambda_next
+        V_lam_s_t = r_tau + gamma * (1 - lam) * v_next + gamma * lam * V_lambda_next
         # save result
         res.append(V_lam_s_t)
         V_lambda_next = V_lam_s_t
-    
-    return torch.stack(res[::-1], dim=0)
 
+    return torch.stack(res[::-1], dim=0)
 
 
 class ActorLoss(nn.Module):
     def __init__(self):
         super().__init__()
-    
+
     def forward(self, V_lam):
         # V_lam = lambda_return(rewards, values, bootstrap)
         return -V_lam.mean()
@@ -120,11 +130,7 @@ class CriticLoss(nn.Module):
         # IMPORTANT:
         # "The value model is updated to regress the targets, around which we stop
         # the gradient as typical"
-        # use .detach() on the targets to prevent the Critic from changing its 
+        # use .detach() on the targets to prevent the Critic from changing its
         # predictions to move V_lam closer to v_phi(s_tau) rather than improving
         # accuracy, as it should
         return 0.5 * torch.mean((values - V_lam.detach()).pow(2))
-
-
-
-    

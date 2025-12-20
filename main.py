@@ -11,18 +11,39 @@ import imageio
 import pickle
 from tqdm import tqdm
 
+
 def parse_args():
     parser = argparse.ArgumentParser()
 
-    parser.add_argument('--seed', type=int, default=42, help='Random seed')
-    parser.add_argument('--epochs', type=int, default=10, help='Number training epochs')
-    parser.add_argument('--steps_per_epoch', type=int, default=100, help='Number of batch samples per epoch')
-    parser.add_argument('--buffer_len', type=int, default=1000, help='Number of frames in replay buffer')
-    parser.add_argument('--n_buffer_ep', type=int, default=5, help='Number of episodes to simulate in replay buffer')
-    parser.add_argument('--verbose', action='store_true', default=False, help='Enable verbose output')
-    parser.add_argument('--explore_vis_freq', type=int, default=10, help='Frequency (epochs) for exploration visualization GIF')
+    parser.add_argument("--seed", type=int, default=42, help="Random seed")
+    parser.add_argument("--epochs", type=int, default=10, help="Number training epochs")
+    parser.add_argument(
+        "--steps_per_epoch",
+        type=int,
+        default=100,
+        help="Number of batch samples per epoch",
+    )
+    parser.add_argument(
+        "--buffer_len", type=int, default=1000, help="Number of frames in replay buffer"
+    )
+    parser.add_argument(
+        "--n_buffer_ep",
+        type=int,
+        default=5,
+        help="Number of episodes to simulate in replay buffer",
+    )
+    parser.add_argument(
+        "--verbose", action="store_true", default=False, help="Enable verbose output"
+    )
+    parser.add_argument(
+        "--explore_vis_freq",
+        type=int,
+        default=10,
+        help="Frequency (epochs) for exploration visualization GIF",
+    )
 
     return parser.parse_args()
+
 
 def set_seed(SEED):
     random.seed(SEED)
@@ -33,10 +54,12 @@ def set_seed(SEED):
     torch.backends.cudnn.deterministic = True
     torch.backends.cudnn.benchmark = False
     # For hash seeds
-    os.environ['PYTHONHASHSEED'] = str(SEED)
+    os.environ["PYTHONHASHSEED"] = str(SEED)
 
-def sanity_check(model: WorldModel, buffer: Buffer,
-                device: str, epoch: int, save_dir='figures'):
+
+def sanity_check(
+    model: WorldModel, buffer: Buffer, device: str, epoch: int, save_dir="figures"
+):
     """
     Runs a visual sanity check of the world model:
     1. Feeds 50 steps of data to the model (posterior).
@@ -80,7 +103,7 @@ def sanity_check(model: WorldModel, buffer: Buffer,
                 emb = None
 
             s, h, _, _, _, _ = model.rssm.step(s, h, a, embed=emb)
-            
+
             recon_states_h.append(h)
             recon_states_s.append(s)
 
@@ -88,11 +111,11 @@ def sanity_check(model: WorldModel, buffer: Buffer,
             a = acts_tensor[:, t]
 
         # Decode to visualize reconstruction
-        recon_states_h = torch.stack(recon_states_h, dim=1) # (B, T, hidden)
-        recon_states_s = torch.stack(recon_states_s, dim=1) # (B, T, latent)
+        recon_states_h = torch.stack(recon_states_h, dim=1)  # (B, T, hidden)
+        recon_states_s = torch.stack(recon_states_s, dim=1)  # (B, T, latent)
 
-        flat_h = recon_states_h.view(B*T, -1)
-        flat_s = recon_states_s.view(B*T, -1)
+        flat_h = recon_states_h.view(B * T, -1)
+        flat_s = recon_states_s.view(B * T, -1)
 
         recon_imgs = model.decoder(flat_h, flat_s)
         recon_imgs = recon_imgs.reshape(B, T, 3, 64, 64)
@@ -122,9 +145,10 @@ def sanity_check(model: WorldModel, buffer: Buffer,
         frames.append(frame)
 
     # Save GIF
-    save_path = os.path.join(save_dir, f'vis_epoch_{epoch}.gif')
+    save_path = os.path.join(save_dir, f"vis_epoch_{epoch}.gif")
     imageio.mimsave(save_path, frames, fps=10)
-    print(f'Saved visualization to {save_path}')
+    print(f"Saved visualization to {save_path}")
+
 
 def main(args):
     """
@@ -133,16 +157,15 @@ def main(args):
     python main.py --verbose
     """
     seed = args.seed
-    device = torch.device('cuda' if torch.cuda.is_available() else 'cpu')
+    device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
 
     if args.verbose:
-        print(f'Using seed {args.seed}')
-        print(f'Using device: {device}')
-
+        print(f"Using seed {args.seed}")
+        print(f"Using device: {device}")
 
     # Initialize dataset with S random seed episodes
     if args.verbose:
-        print(f'Creating Replay Buffer...')
+        print(f"Creating Replay Buffer...")
     buffer = Buffer(seed=seed, n_frames=args.buffer_len)
     buffer.create_dataset(args.n_buffer_ep, verbose=args.verbose)
     # save the dataset...
@@ -151,7 +174,6 @@ def main(args):
         pickle.dump(dataset, f)
     # with open("dataset.pkl", "rb") as f:
     #     buffer.episodes = pickle.load(f)
-
 
     # Initialize models
     world_model = WorldModel().to(device)
@@ -172,36 +194,44 @@ def main(args):
     crit_critic = CriticLoss()
     ##### Loop until convergence #####
     for epoch in range(args.epochs):
-        
+
         epoch_loss_theta = 0.0
         epoch_loss_phi = 0.0
         epoch_loss_psi = 0.0
         ##### Loop update steps C=1..C #####
         for step in tqdm(range(args.steps_per_epoch), desc=f"Epoch {epoch} steps"):
-            
+
             ##### Dynamics learning #####
-            
+
             ## Draw B data sequences {(a_t, o_t, r_t)}_{t=k}^{k+L} from the dataset
             # default batch size, seq_length = 50, 50
             obs, acts, rews, _ = buffer.sample(batch_size=batch_size)
 
             obs = torch.tensor(obs, dtype=torch.float32).to(device) / 255.0
             acts = torch.tensor(acts, dtype=torch.float32).to(device)
-            rews = torch.tensor(rews, dtype=torch.float32).unsqueeze(-1).to(device) # (B, T, 1)
-                
+            rews = (
+                torch.tensor(rews, dtype=torch.float32).unsqueeze(-1).to(device)
+            )  # (B, T, 1)
 
             ## Compute model states s_t ~ p_theta(s_t | s_{t-1}, a_{t-1}, o_t)
             # forward pass through world model
             recon, r_pred, res = world_model(obs, acts)
-            
+
             ## Permute target obs to match recon shape (B, T, C, H, W) for loss calculation
             # obs is (B, T, H, W, C) -> target needs to be (B, T, C, H, W)
             target = obs.permute(0, 1, 4, 2, 3)
 
             # loss
-            theta_loss = crit_dyn(target, recon, rews, r_pred, 
-                                res['prior_mu'], res['prior_logvar'],
-                                res['post_mu'], res['post_logvar'])
+            theta_loss = crit_dyn(
+                target,
+                recon,
+                rews,
+                r_pred,
+                res["prior_mu"],
+                res["prior_logvar"],
+                res["post_mu"],
+                res["post_logvar"],
+            )
 
             ## Update theta (world model params) using representation learning
             opt_wm.zero_grad()
@@ -215,16 +245,19 @@ def main(args):
             ## Imagine trajectories {(s_t, a_t)}_{t=t}^{t+H} from the dataset
             # Important: detatch tensor so grads don't flow back from
             # Agent thru World Model in this step
-            h_start = res['h'].detach().view(-1, world_model.rssm.hidden_size)
-            s_start = res['s'].detach().view(-1, world_model.rssm.latent_dim)
+            h_start = res["h"].detach().view(-1, world_model.rssm.hidden_size)
+            s_start = res["s"].detach().view(-1, world_model.rssm.latent_dim)
             h_dreamed, s_dreamed, a_dreamed = dreamer_agent.imagine(
-                world_model=world_model,
-                h_start=h_start, s_start=s_start, H=horizon
+                world_model=world_model, h_start=h_start, s_start=s_start, H=horizon
             )
-            
+
             ## Predict rewards E[q_theta(r_t | s_t)] and values v_psi(s_t)
-            r_dreamed = world_model.reward(h_dreamed, s_dreamed).view(horizon, -1, 1) # (horizon, B*T=2500, 1)
-            v_dreamed = dreamer_agent.critic(h_dreamed, s_dreamed).view(horizon, -1, 1) # (horizon, B*T=2500, 1)
+            r_dreamed = world_model.reward(h_dreamed, s_dreamed).view(
+                horizon, -1, 1
+            )  # (horizon, B*T=2500, 1)
+            v_dreamed = dreamer_agent.critic(h_dreamed, s_dreamed).view(
+                horizon, -1, 1
+            )  # (horizon, B*T=2500, 1)
 
             ## Compute value estimates V_lambda(s_t)
             bootstrap = v_dreamed[-1, :]  # v_dreamed: (H, B, 1) -> bootstrap (B, 1)
@@ -234,7 +267,9 @@ def main(args):
             phi_loss = crit_act(V_lam)
             opt_actor.zero_grad()
             phi_loss.backward()
-            torch.nn.utils.clip_grad_norm_(dreamer_agent.actor.parameters(), max_norm=100.0)
+            torch.nn.utils.clip_grad_norm_(
+                dreamer_agent.actor.parameters(), max_norm=100.0
+            )
             opt_actor.step()
             epoch_loss_phi += phi_loss.item()
 
@@ -243,53 +278,61 @@ def main(args):
             # detach posterior states (h_start, s_start) so Agent loss doesn't update World Model.
             # Recompute v_dreamed with detached imagination states for Critic loss so critic learns to evaluate states, not change them (no gradients to Actor).
             # (avoids stale graph error after actor weights are updated)
-            h_start, s_start = h_dreamed.detach(),  s_dreamed.detach()
-            v_dreamed = dreamer_agent.critic(h_start, s_start).view(horizon, -1, 1) # (horizon, B*T=2500, 1)
+            h_start, s_start = h_dreamed.detach(), s_dreamed.detach()
+            v_dreamed = dreamer_agent.critic(h_start, s_start).view(
+                horizon, -1, 1
+            )  # (horizon, B*T=2500, 1)
             psi_loss = crit_critic(v_dreamed, V_lam)
             opt_critic.zero_grad()
             psi_loss.backward()
-            torch.nn.utils.clip_grad_norm_(dreamer_agent.critic.parameters(), max_norm=100.0)
+            torch.nn.utils.clip_grad_norm_(
+                dreamer_agent.critic.parameters(), max_norm=100.0
+            )
             opt_critic.step()
             epoch_loss_psi += psi_loss.item()
 
         avg_loss_theta = epoch_loss_theta / args.steps_per_epoch
         avg_loss_phi = epoch_loss_phi / args.steps_per_epoch
         avg_loss_psi = epoch_loss_psi / args.steps_per_epoch
-        print(f"Epoch {epoch} Avg Loss: Theta {avg_loss_theta:.4f}, Phi {avg_loss_phi:.4f}, Psi {avg_loss_psi:.4f}")
+        print(
+            f"Epoch {epoch} Avg Loss: Theta {avg_loss_theta:.4f}, Phi {avg_loss_phi:.4f}, Psi {avg_loss_psi:.4f}"
+        )
 
         # Run visual sanity check once per epoch
         # sanity_check(world_model, buffer, device, epoch)
 
-        if not os.path.exists('checkpoints'):
-            os.makedirs('checkpoints')
+        if not os.path.exists("checkpoints"):
+            os.makedirs("checkpoints")
         torch.save(world_model.state_dict(), f"checkpoints/world_epoch_{epoch}.pth")
         torch.save(dreamer_agent.state_dict(), f"checkpoints/agent_epoch_{epoch}.pth")
 
         ##### Environment interaction #####
 
-        new_ep = buffer.create_exploration(agent=dreamer_agent,
-                                            world_model=world_model,
-                                            device=device,
-                                            verbose=args.verbose)
-                # NOTE: seed is handled/incremented by buffer
+        new_ep = buffer.create_exploration(
+            agent=dreamer_agent,
+            world_model=world_model,
+            device=device,
+            verbose=args.verbose,
+        )
+        # NOTE: seed is handled/incremented by buffer
         ## Add experience to dataset
         buffer.episodes.append(new_ep)
 
         # Save exploration visualization every N epochs
         if args.explore_vis_freq > 0 and epoch % args.explore_vis_freq == 0:
-            explore_dir = 'figures/exploration'
+            explore_dir = "figures/exploration"
             if not os.path.exists(explore_dir):
                 os.makedirs(explore_dir)
-            explore_path = os.path.join(explore_dir, f'explore_epoch_{epoch}.gif')
+            explore_path = os.path.join(explore_dir, f"explore_epoch_{epoch}.gif")
             new_ep.to_gif(explore_path)
-            print(f'Saved exploration visualization to {explore_path}')
-            
-            vis_path = 'figures/world_model'
-            sanity_check(world_model, buffer, device, epoch, save_dir=vis_path)
-            print(f'Saved world_model sanity check to {vis_path}')
-        
+            print(f"Saved exploration visualization to {explore_path}")
 
-    print('DONE')
+            vis_path = "figures/world_model"
+            sanity_check(world_model, buffer, device, epoch, save_dir=vis_path)
+            print(f"Saved world_model sanity check to {vis_path}")
+
+    print("DONE")
+
 
 if __name__ == "__main__":
     args = parse_args()

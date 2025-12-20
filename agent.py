@@ -2,17 +2,25 @@ import torch
 import torch.nn as nn
 from world_model import WorldModel
 
+
 class Actor(nn.Module):
     """
-    
+
     "The action model outputs a tanh mean scaled by a factor of 5 and a softplus
     standard deviation for the Normal distribution that is then transformed
     using tanh" - Dreamer, Appendix A, Model components
 
     Policy network: q_phi(a_t | s_t)
-    
+
     """
-    def __init__(self, action_dim: int=3, latent_dim: int=30, rssm_hidden: int=200, hidden_dim: int=300):
+
+    def __init__(
+        self,
+        action_dim: int = 3,
+        latent_dim: int = 30,
+        rssm_hidden: int = 200,
+        hidden_dim: int = 300,
+    ):
         super().__init__()
 
         input_dim = latent_dim + rssm_hidden
@@ -20,7 +28,7 @@ class Actor(nn.Module):
         self.fc1 = nn.Linear(input_dim, hidden_dim)
         self.fc2 = nn.Linear(hidden_dim, hidden_dim)
         self.fc3 = nn.Linear(hidden_dim, hidden_dim)
-        self.act = nn.ELU()  # nn.ReLU()  # 
+        self.act = nn.ELU()  # nn.ReLU()  #
         self.actor_mean = nn.Linear(hidden_dim, action_dim)
         self.actor_std = nn.Linear(hidden_dim, action_dim)
         self.tanh = nn.Tanh()
@@ -30,17 +38,16 @@ class Actor(nn.Module):
         """
         The action model outputs a tanh mean scaled by a factor of 5 and a softplus standard deviation for the Normal distribution that is then transformed using tanh.
         """
-        
+
         z = mu + sigma * torch.randn_like(mu)  # randn_like uses same device as mu
         z = self.tanh(z)
         return z
-        
 
     def forward(self, h, s):
         """
 
         Value network: v_Psi(s_t)
-        
+
         See Dreamer eq. 3
         a_tau = tanh(mu_phi(s_tau) + sigma_phi(s_tau) epsilon), epsilon ~ Normal(0, I)
 
@@ -48,9 +55,9 @@ class Actor(nn.Module):
             h: Deterministic state h_t
             s: Stochastic state s_t
         Returns:
-            
+
         """
-        
+
         x = torch.cat([h, s], dim=1)
         x = self.act(self.fc1(x))
         x = self.act(self.fc2(x))
@@ -69,7 +76,9 @@ class Actor(nn.Module):
 
 
 class Critic(nn.Module):
-    def __init__(self, input_dim: int=230, latent_dim: int=30, hidden_dim: int=300):
+    def __init__(
+        self, input_dim: int = 230, latent_dim: int = 30, hidden_dim: int = 300
+    ):
         super().__init__()
 
         self.fc1 = nn.Linear(input_dim, hidden_dim)
@@ -94,8 +103,13 @@ class DreamerAgent(nn.Module):
         self.actor = Actor()
         self.critic = Critic()
 
-    def imagine(self, world_model: WorldModel, h_start: torch.Tensor, s_start:
-        torch.Tensor, H: int=15):
+    def imagine(
+        self,
+        world_model: WorldModel,
+        h_start: torch.Tensor,
+        s_start: torch.Tensor,
+        H: int = 15,
+    ):
         """
         Rollout in the learned world model.
 
@@ -116,20 +130,18 @@ class DreamerAgent(nn.Module):
             a_t = self.actor(h_t, s_t)
             # Making sure to pass embed=None for open loop rollout, no observations
             s_next, h_next, _, _, _, _ = rssm.step(s_t, h_t, a_t, embed=None)
-            outputs.append({'a': a_t, 's': s_next, 'h': h_next})
+            outputs.append({"a": a_t, "s": s_next, "h": h_next})
             h_t = h_next
             s_t = s_next
 
         res = {}
         for key in outputs[0].keys():
             res[key] = torch.stack([x[key] for x in outputs], dim=1)
-        
-        h_dreamed = res['h'].view(-1, rssm.hidden_size)  # (horizon*B, hidden_size)
-        s_dreamed = res['s'].view(-1, rssm.latent_dim)  # (horizon*B, latent_dim)
-        a_dreamed = res['a'].view(H, B, -1)
+
+        h_dreamed = res["h"].view(-1, rssm.hidden_size)  # (horizon*B, hidden_size)
+        s_dreamed = res["s"].view(-1, rssm.latent_dim)  # (horizon*B, latent_dim)
+        a_dreamed = res["a"].view(H, B, -1)
         # r_dreamed = reward(h_dreamed, s_dreamed).view(H, B, 1)
         # v_dreamed = self.critic(h_dreamed, s_dreamed).view(H, B, 1)
 
         return h_dreamed, s_dreamed, a_dreamed
-
-
