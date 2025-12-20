@@ -61,6 +61,17 @@ class Episode:
         
         writer.release()
 
+    def to_gif(self, path: str, fps: int = 15) -> None:
+        """
+        Creates a GIF from the episode observations.
+
+        Args:
+            path: Output path for the GIF file (e.g., 'episode.gif').
+            fps: Frames per second for the GIF.
+        """
+        import imageio
+        imageio.mimsave(path, self.observation, fps=fps)
+
 
 class GymWrapper(gym.Wrapper):
     def __init__(self, env, resolution: tuple[int, int] = (64, 64)):
@@ -77,8 +88,13 @@ class GymWrapper(gym.Wrapper):
     def _render(self) -> np.ndarray:
         """Renders the current environment as an image and returns the resized observation"""
         image = self.env.render()
-        obs = cv2.resize(image, self.resolution, interpolation=cv2.INTER_AREA)
-        return obs
+        # Not necessary: just pass resolution into _create_env
+        # obs = cv2.resize(image, self.resolution, interpolation=cv2.INTER_AREA)
+        # Note: using .copy() to avoid error: "At least one stride in the given
+        # numpy array is negative, and tensors with negative strides are not currently supported."
+        # Seems to be caused by gym rendering a downsampled resolution 64x64 instead of original 
+        # resolution and then manually downsampling with opencv
+        return image.copy()
     
     def step(self, action):
         """Takes an action in the environment
@@ -143,7 +159,9 @@ class Buffer:
         gym_env = gym.make(self.env_name,
             max_episode_steps=self.n_frames,
             render_mode=render_mode,
-            terminate_when_unhealthy=self.terminate_when_unhealthy)
+            terminate_when_unhealthy=self.terminate_when_unhealthy,
+            width=64,
+            height=64)
         
         env = gym_env
         if repeat > 1:
@@ -288,9 +306,11 @@ class Buffer:
                 s_next, h_next, _, _, _, _ = world_model.rssm.step(
                     s_t, h_t, a_t, embed=emb)
 
+                ## Compute action a_t ~ q_phi(a_t | s_t)
+                act = agent.actor(h_next, s_next)
+                ## Add exploration noise to action
                 # Dreamer, Appendix A
                 # "We iterate between 100 training steps and collecting 1 episode by executing the predicted mode action with Normal(0,0.3) exploration noise"
-                act = agent.actor(h_next, s_next)
                 a_next = act + torch.randn_like(act) * 0.3
                 
                 # OPTIONAL: does the gym env automatically do this?
@@ -298,6 +318,7 @@ class Buffer:
                 # a_t = torch.clamp(a_t, -1.0, 1.0)
             
             act_next = a_next.cpu().numpy().flatten()
+            ## Execute action and observe reward r_t and next observation o_{t+1}
             obs_next, reward, terminated, truncated, info = self.env.step(act_next)
             
             observations.append(obs)
