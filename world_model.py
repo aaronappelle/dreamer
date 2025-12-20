@@ -108,7 +108,7 @@ class Reward(nn.Module):
 
     Here, we output a single scalar value, which is to be the "mean" of the reward
     """
-    def __init__(self, input_dim: int=230, hidden_dim: int=300):
+    def __init__(self, input_dim: int=330, hidden_dim: int=300):
         super().__init__()
         self.hidden_size = hidden_dim
         self.fc1 = nn.Linear(input_dim, hidden_dim)
@@ -133,7 +133,7 @@ class RSSM(nn.Module):
     Implements the latent dynamics model described in PlaNet and Dreamer.
     It combines a deterministic RNN with a stochastic state-space model.
     """
-    def __init__(self, action_dim: int=3, latent_dim: int=30, hidden_size: int=200, encoder_dim: int=1024):
+    def __init__(self, action_dim: int=3, latent_dim: int=30, hidden_size: int=300, encoder_dim: int=1024):
         super().__init__()
         
         self.latent_dim = latent_dim
