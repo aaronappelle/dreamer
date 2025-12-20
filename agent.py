@@ -69,7 +69,7 @@ class Actor(nn.Module):
 
 
 class Critic(nn.Module):
-    def __init__(self, input_dim: int=330, latent_dim: int=30, hidden_dim: int=300):
+    def __init__(self, input_dim: int=230, latent_dim: int=30, hidden_dim: int=300):
         super().__init__()
 
         self.fc1 = nn.Linear(input_dim, hidden_dim)

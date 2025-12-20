@@ -108,7 +108,7 @@ class Reward(nn.Module):
 
     Here, we output a single scalar value, which is to be the "mean" of the reward
     """
-    def __init__(self, input_dim: int=330, hidden_dim: int=300):
+    def __init__(self, input_dim: int=230, hidden_dim: int=300):
         super().__init__()
         self.hidden_size = hidden_dim
         self.fc1 = nn.Linear(input_dim, hidden_dim)
@@ -132,39 +132,48 @@ class RSSM(nn.Module):
     
     Implements the latent dynamics model described in PlaNet and Dreamer.
     It combines a deterministic RNN with a stochastic state-space model.
+    
+    Architecture (per Dreamer/PlaNet papers):
+    - GRU state (h_t): 200 units (from PlaNet)
+    - Dense MLP layers: 300 units (from Dreamer)
+    - Stochastic state (s_t): 30 dimensions
     """
-    def __init__(self, action_dim: int=3, latent_dim: int=30, hidden_size: int=300, encoder_dim: int=1024):
+    def __init__(self, action_dim: int=3, latent_dim: int=30, hidden_size: int=200, 
+                 dense_hidden: int=300, encoder_dim: int=1024):
         super().__init__()
         
         self.latent_dim = latent_dim
-        self.hidden_size = hidden_size
+        self.hidden_size = hidden_size  # GRU state size (200)
+        self.dense_hidden = dense_hidden  # MLP width (300)
         self.encoder_dim = encoder_dim
 
         # Deterministic Path (RNN)
         # Corresponds to f(h_{t-1}, s_{t-1}, a_{t-1}) in PlaNet
         # Input: Concat(s_{t-1}, a_{t-1}) -> Output: h_t
+        # PlaNet: "a GRU with 200 units as deterministic path"
         self.gru = nn.GRUCell(latent_dim + action_dim, hidden_size)
 
         # Transition Model (Prior) -  "Dreamer"
         # Corresponds to p(s_t | h_t) in PlaNet
         # Used for "Imagination" (predicting ahead without seeing images)
-        # Input: h_t -> Output: mu, logvar of s_t
-        self.fc_prior1 = nn.Linear(hidden_size, hidden_size)
-        self.fc_prior2 = nn.Linear(hidden_size, hidden_size)
-        self.fc_prior3 = nn.Linear(hidden_size, hidden_size)
-        self.act = nn.ELU() # nn.ReLU()
-        self.prior_mu = nn.Linear(hidden_size, latent_dim)
-        self.prior_logvar = nn.Linear(hidden_size, latent_dim)
+        # Input: h_t (200) -> Output: mu, logvar of s_t (30)
+        # Dreamer: "all other functions as three dense layers of size 300"
+        self.fc_prior1 = nn.Linear(hidden_size, dense_hidden)
+        self.fc_prior2 = nn.Linear(dense_hidden, dense_hidden)
+        self.fc_prior3 = nn.Linear(dense_hidden, dense_hidden)
+        self.act = nn.ELU()
+        self.prior_mu = nn.Linear(dense_hidden, latent_dim)
+        self.prior_logvar = nn.Linear(dense_hidden, latent_dim)
 
         # Representation Model (Posterior) - "Observer"
         # Corresponds to q(s_t | h_t, o_t) in PlaNet
         # Used during training to infer the state from the image
-        # Input: Concat(h_t, embed_t) -> Output: mu, logvar of s_t
-        self.fc_post1 = nn.Linear(hidden_size + encoder_dim, hidden_size)
-        self.fc_post2 = nn.Linear(hidden_size, hidden_size)
-        self.fc_post3 = nn.Linear(hidden_size, hidden_size)
-        self.post_mu = nn.Linear(hidden_size, latent_dim)
-        self.post_logvar = nn.Linear(hidden_size, latent_dim)
+        # Input: Concat(h_t, embed_t) = (200 + 1024) -> Output: mu, logvar of s_t (30)
+        self.fc_post1 = nn.Linear(hidden_size + encoder_dim, dense_hidden)
+        self.fc_post2 = nn.Linear(dense_hidden, dense_hidden)
+        self.fc_post3 = nn.Linear(dense_hidden, dense_hidden)
+        self.post_mu = nn.Linear(dense_hidden, latent_dim)
+        self.post_logvar = nn.Linear(dense_hidden, latent_dim)
 
     def deterministic_step(self, s_prev, h_prev, a_prev):
         """
