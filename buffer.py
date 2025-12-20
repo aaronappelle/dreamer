@@ -1,10 +1,12 @@
+import os
+from dataclasses import dataclass
+
+import cv2
 import gymnasium as gym
 import numpy as np
-import cv2
-from dataclasses import dataclass
-import os
-from tqdm import tqdm
 import torch
+from tqdm import tqdm
+
 from agent import DreamerAgent
 from world_model import WorldModel
 

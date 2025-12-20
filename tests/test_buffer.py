@@ -1,8 +1,10 @@
-import pytest
-import gymnasium as gym
-from buffer import Buffer, GymWrapper, Episode, ActionRepeat
-import numpy as np
 import os
+
+import gymnasium as gym
+import numpy as np
+import pytest
+
+from buffer import ActionRepeat, Buffer, Episode, GymWrapper
 
 np.random.seed(42)
 

@@ -1,15 +1,17 @@
-from buffer import Buffer
-import numpy as np
-from loss import DynamicsLoss, ActorLoss, CriticLoss, lambda_return
-from world_model import WorldModel
-from agent import Critic, DreamerAgent
-import torch
-import random
-import os
 import argparse
-import imageio
+import os
 import pickle
+import random
+
+import imageio
+import numpy as np
+import torch
 from tqdm import tqdm
+
+from agent import Critic, DreamerAgent
+from buffer import Buffer
+from loss import ActorLoss, CriticLoss, DynamicsLoss, lambda_return
+from world_model import WorldModel
 
 
 def parse_args():

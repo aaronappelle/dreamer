@@ -1,8 +1,8 @@
-from loss import DynamicsLoss
-from world_model import WorldModel
-from world_model import RSSM
 import pytest
 import torch
+
+from loss import DynamicsLoss
+from world_model import RSSM, WorldModel
 
 
 @pytest.fixture
