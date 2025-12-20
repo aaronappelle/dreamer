@@ -149,7 +149,9 @@ class RSSM(nn.Module):
         # Corresponds to p(s_t | h_t) in PlaNet
         # Used for "Imagination" (predicting ahead without seeing images)
         # Input: h_t -> Output: mu, logvar of s_t
-        self.fc_prior = nn.Linear(hidden_size, hidden_size)
+        self.fc_prior1 = nn.Linear(hidden_size, hidden_size)
+        self.fc_prior2 = nn.Linear(hidden_size, hidden_size)
+        self.fc_prior3 = nn.Linear(hidden_size, hidden_size)
         self.act = nn.ELU() # nn.ReLU()
         self.prior_mu = nn.Linear(hidden_size, latent_dim)
         self.prior_logvar = nn.Linear(hidden_size, latent_dim)
@@ -158,7 +160,9 @@ class RSSM(nn.Module):
         # Corresponds to q(s_t | h_t, o_t) in PlaNet
         # Used during training to infer the state from the image
         # Input: Concat(h_t, embed_t) -> Output: mu, logvar of s_t
-        self.fc_post = nn.Linear(hidden_size + encoder_dim, hidden_size)
+        self.fc_post1 = nn.Linear(hidden_size + encoder_dim, hidden_size)
+        self.fc_post2 = nn.Linear(hidden_size, hidden_size)
+        self.fc_post3 = nn.Linear(hidden_size, hidden_size)
         self.post_mu = nn.Linear(hidden_size, latent_dim)
         self.post_logvar = nn.Linear(hidden_size, latent_dim)
 
@@ -197,7 +201,11 @@ class RSSM(nn.Module):
             mu: Mean of the prior, shape (B, latent_dim)
             logvar: Log variance of the prior, shape (B, latent_dim)
         """
-        x = self.fc_prior(h_t)
+        x = self.fc_prior1(h_t)
+        x = self.act(x)
+        x = self.fc_prior2(x)
+        x = self.act(x)
+        x = self.fc_prior3(x)
         x = self.act(x)
         mu = self.prior_mu(x)
         logvar = self.prior_logvar(x)
@@ -221,7 +229,11 @@ class RSSM(nn.Module):
             logvar: Log variance of the posterior, shape (B, latent_dim)
         """
         x = torch.cat((h_t, embed_t), dim=1)
-        x = self.fc_post(x)
+        x = self.fc_post1(x)
+        x = self.act(x)
+        x = self.fc_post2(x)
+        x = self.act(x)
+        x = self.fc_post3(x)
         x = self.act(x)
         mu = self.post_mu(x)
         logvar = self.post_logvar(x)
