@@ -10,6 +10,9 @@ import argparse
 import imageio
 import pickle
 from tqdm import tqdm
+from accelerate import Accelerator
+
+accelerator = Accelerator()
 
 def parse_args():
     parser = argparse.ArgumentParser()
@@ -133,7 +136,8 @@ def main(args):
     python main.py --verbose
     """
     seed = args.seed
-    device = torch.device('cuda' if torch.cuda.is_available() else 'cpu')
+    # device = torch.device('cuda' if torch.cuda.is_available() else 'cpu')
+    device = accelerator.device
 
     if args.verbose:
         print(f'Using seed {args.seed}')
@@ -163,6 +167,11 @@ def main(args):
     opt_wm = torch.optim.Adam(world_model.parameters(), lr=6e-4)
     opt_actor = torch.optim.Adam(dreamer_agent.actor.parameters(), lr=8e-5)
     opt_critic = torch.optim.Adam(dreamer_agent.critic.parameters(), lr=8e-5)
+
+    # Prepare models for Accelerate
+    world_model, dreamer_agent, opt_wm, opt_actor, opt_critic = accelerator.prepare(
+        world_model, dreamer_agent, opt_wm, opt_actor, opt_critic
+    )
 
     horizon = 15
     batch_size = 50
@@ -255,7 +264,8 @@ def main(args):
         avg_loss_theta = epoch_loss_theta / args.steps_per_epoch
         avg_loss_phi = epoch_loss_phi / args.steps_per_epoch
         avg_loss_psi = epoch_loss_psi / args.steps_per_epoch
-        print(f"Epoch {epoch} Avg Loss: Theta {avg_loss_theta:.4f}, Phi {avg_loss_phi:.4f}, Psi {avg_loss_psi:.4f}")
+        if accelerator.is_main_process:
+            print(f"Epoch {epoch} Avg Loss: Theta {avg_loss_theta:.4f}, Phi {avg_loss_phi:.4f}, Psi {avg_loss_psi:.4f}")
 
         # Run visual sanity check once per epoch
         # sanity_check(world_model, buffer, device, epoch)
@@ -266,14 +276,14 @@ def main(args):
         torch.save(dreamer_agent.state_dict(), f"checkpoints/agent_epoch_{epoch}.pth")
 
         ##### Environment interaction #####
-
-        new_ep = buffer.create_exploration(agent=dreamer_agent,
+        if accelerator.is_main_process:
+            new_ep = buffer.create_exploration(agent=dreamer_agent,
                                             world_model=world_model,
                                             device=device,
                                             verbose=args.verbose)
                 # NOTE: seed is handled/incremented by buffer
-        ## Add experience to dataset
-        buffer.episodes.append(new_ep)
+            ## Add experience to dataset
+            buffer.episodes.append(new_ep)
 
         # Save exploration visualization every N epochs
         if args.explore_vis_freq > 0 and epoch % args.explore_vis_freq == 0:

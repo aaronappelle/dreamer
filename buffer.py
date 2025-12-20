@@ -230,18 +230,24 @@ class Buffer:
             current_seed = self.seed + self.ep_count
             self.episodes.append(self.create_episode(current_seed, verbose=verbose))
 
-    def sample(self, batch_size: int=50, seq_length: int=50):
+    def sample(self, batch_size: int=50, seq_length: int=50, rank: int=0, step: int=0):
         """
         Appendix A: Hyper Parameters - Learning Updates
             "We draw batches of 50 sequences of length 50"
         """
+        # Create a local random generator with deterministic but unique seed per rank/step
+        rng = np.random.default_rng(seed=42 + rank * 10000 + step)
+        
         # Filter to episodes long enough for the sequence
         valid_episodes = [ep for ep in self.episodes if ep.T >= seq_length]
         if len(valid_episodes) == 0:
             raise ValueError(f"No episodes with length >= {seq_length}. "
                              f"Episode lengths: {[ep.T for ep in self.episodes]}")
 
-        batch_episodes = np.random.choice(valid_episodes, size=batch_size, replace=True)
+        batch_indices = rng.choice(len(valid_episodes), size=batch_size, replace=False)
+        batch_episodes = [valid_episodes[i] for i in batch_indices]
+
+        # batch_episodes = np.random.choice(valid_episodes, size=batch_size, replace=True)
         
         # Extract of episode lengths
         ep_lengths = np.array([ep.T for ep in batch_episodes])
@@ -251,7 +257,8 @@ class Buffer:
 
         # Sample a random start index for each episode using vectorized random integers
         # +1 because randint is exclusive on upper bound, and we need to handle max_start=0 case
-        starts = np.array([np.random.randint(max_start + 1) for max_start in valid_starts])
+        # starts = np.array([np.random.randint(max_start + 1) for max_start in valid_starts])
+        starts = np.array([rng.integers(max_start + 1) for max_start in valid_starts])
         ends = starts + seq_length
 
         batch_obs, batch_act, batch_reward, batch_discount = [],[],[],[]
