@@ -20,7 +20,7 @@ class Actor(nn.Module):
         self.fc1 = nn.Linear(input_dim, hidden_dim)
         self.fc2 = nn.Linear(hidden_dim, hidden_dim)
         self.fc3 = nn.Linear(hidden_dim, hidden_dim)
-        self.act = nn.ReLU()  # nn.ELU()  # 
+        self.act = nn.ELU()  # nn.ReLU()  # 
         self.actor_mean = nn.Linear(hidden_dim, action_dim)
         self.actor_std = nn.Linear(hidden_dim, action_dim)
         self.tanh = nn.Tanh()

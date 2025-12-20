@@ -115,7 +115,7 @@ class Reward(nn.Module):
         self.fc2 = nn.Linear(hidden_dim, hidden_dim)
         self.fc3 = nn.Linear(hidden_dim, hidden_dim)
         self.out = nn.Linear(hidden_dim, 1)
-        self.act = nn.ReLU() # nn.ELU()  # 
+        self.act = nn.ELU()  # nn.ReLU() # 
 
     def forward(self, h, s):
         x = torch.cat([h, s], dim=1)
@@ -150,7 +150,7 @@ class RSSM(nn.Module):
         # Used for "Imagination" (predicting ahead without seeing images)
         # Input: h_t -> Output: mu, logvar of s_t
         self.fc_prior = nn.Linear(hidden_size, hidden_size)
-        self.act = nn.ReLU()  # nn.ELU()
+        self.act = nn.ELU() # nn.ReLU()
         self.prior_mu = nn.Linear(hidden_size, latent_dim)
         self.prior_logvar = nn.Linear(hidden_size, latent_dim)
 
