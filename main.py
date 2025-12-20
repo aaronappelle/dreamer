@@ -17,7 +17,7 @@ def parse_args():
     parser.add_argument('--seed', type=int, default=42, help='Random seed')
     parser.add_argument('--epochs', type=int, default=10, help='Number training epochs')
     parser.add_argument('--steps_per_epoch', type=int, default=100, help='Number of batch samples per epoch')
-    parser.add_argument('--buffer_len', type=int, default=2000, help='Number of frames in replay buffer')
+    parser.add_argument('--buffer_len', type=int, default=1000, help='Number of frames in replay buffer')
     parser.add_argument('--n_buffer_ep', type=int, default=5, help='Number of episodes to simulate in replay buffer')
     parser.add_argument('--verbose', action='store_true', default=False, help='Enable verbose output')
     parser.add_argument('--explore_vis_freq', type=int, default=10, help='Frequency (epochs) for exploration visualization GIF')
@@ -144,13 +144,13 @@ def main(args):
     if args.verbose:
         print(f'Creating Replay Buffer...')
     buffer = Buffer(seed=seed, n_frames=args.buffer_len)
-    # buffer.create_dataset(args.n_buffer_ep, verbose=args.verbose)
-    # # # # save the dataset for now...
-    # dataset = buffer.episodes
-    # with open("dataset.pkl", "wb") as f:
-    #     pickle.dump(dataset, f)
-    with open("dataset.pkl", "rb") as f:
-        buffer.episodes = pickle.load(f)
+    buffer.create_dataset(args.n_buffer_ep, verbose=args.verbose)
+    # save the dataset...
+    dataset = buffer.episodes
+    with open("dataset.pkl", "wb") as f:
+        pickle.dump(dataset, f)
+    # with open("dataset.pkl", "rb") as f:
+    #     buffer.episodes = pickle.load(f)
 
 
     # Initialize models
@@ -258,7 +258,7 @@ def main(args):
         print(f"Epoch {epoch} Avg Loss: Theta {avg_loss_theta:.4f}, Phi {avg_loss_phi:.4f}, Psi {avg_loss_psi:.4f}")
 
         # Run visual sanity check once per epoch
-        sanity_check(world_model, buffer, device, epoch)
+        # sanity_check(world_model, buffer, device, epoch)
 
         if not os.path.exists('checkpoints'):
             os.makedirs('checkpoints')
@@ -283,6 +283,10 @@ def main(args):
             explore_path = os.path.join(explore_dir, f'explore_epoch_{epoch}.gif')
             new_ep.to_gif(explore_path)
             print(f'Saved exploration visualization to {explore_path}')
+            
+            vis_path = 'figures/world_model'
+            sanity_check(world_model, buffer, device, epoch, save_dir=vis_path)
+            print(f'Saved world_model sanity check to {vis_path}')
         
 
     print('DONE')
