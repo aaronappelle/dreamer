@@ -27,8 +27,8 @@ Tested on single NIVIDIA H200 GPU using the `Hopper` gymnasium environment.
 ## Progress
 
 - [x] Replay buffer with sequence sampling
-- [x] Gym wrapper (64x64 RGB, action normalization, action repeat)
-- [x] World model (CNN encoder/decoder, RSSM)
+- [x] Gym wrapper
+- [x] World model
 - [x] Actor-Critic agent with latent imagination
 - [x] Training loop
 - [x] Tests for buffer
