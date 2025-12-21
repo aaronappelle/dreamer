@@ -32,6 +32,7 @@ Tested on single NVIDIA H200 GPU using the `Hopper` gymnasium environment.
 - [x] Gym wrapper
 - [x] World model
 - [x] Actor-Critic agent with latent imagination
+- [x] Incorporate discount model
 - [x] Training loop
 - [x] Tests for buffer
 - [x] Tests for world model
@@ -46,12 +47,17 @@ Tested on single NVIDIA H200 GPU using the `Hopper` gymnasium environment.
 
 ## Comparison to Other Implementations
 
-Other public implementations of Dreamer exist. I did not reference the code of any of the implementations during development
+Other public implementations of Dreamer exist. I did not reference the code of any of the implementations during development.
 
 | | This repo | [Official TF1](https://github.com/google-research/dreamer) | [Official TF2](https://github.com/danijar/dreamer) | [dreamer-pytorch](https://github.com/juliusfrost/dreamer-pytorch) |
 |---|---|---|---|---|
 | Framework | PyTorch | TensorFlow 1 | TensorFlow 2 | PyTorch |
 | Environments | Gymnasium + MuJoCo | dm_control, Atari, DMLab | dm_control | dm_control |
+
+**Differences from Official TF2:**
+After finishing, here are differences I've found from the official implementation:
+- **Value/Reward models**: The official code outputs `tfp.distributions.Independent(tfp.distributions.Normal(...))` and calls `.mode()` to get predictions. This repo directly outputs the mean. Note that the mode of a Gaussian equals its mean, so the implementations should be equivalent
+- **Horizon boundary**: The official implementation imagines for `H` steps but slices `[:-1]` for the actor/critic loss (training on `H-1` steps) and uses the final step only for bootstrapping. This repo trains on all `H` steps (using `H+1`th value for bootstrapping, which is available since `imagine` returns the full trajectory).
 
 ## References
 
