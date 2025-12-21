@@ -34,6 +34,10 @@ class Actor(nn.Module):
         self.actor_std = nn.Linear(hidden_dim, action_dim)
         self.tanh = nn.Tanh()
         self.softp = nn.Softplus()
+        # init the std deviation with high bias to encourage exploration at the start
+        # otherwise, std initialized very small which results in actions clustered
+        # near the mean of 0, only small joint movements
+        nn.init.constant_(self.actor_std.bias, 5.0)
 
     def reparam(self, mu, sigma):
         """
