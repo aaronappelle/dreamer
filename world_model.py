@@ -139,6 +139,41 @@ class Reward(nn.Module):
         return x
 
 
+class Discount(nn.Module):
+    """
+    Model to predict the discount factor, p(continue)
+    
+    Dreamer, Section 3, "Learning Objective":
+    In tasks with early termination, the world model also predicts the
+    discount factor from each latent state to weigh the time steps in
+    Equations 7 and 8 by the cumulative product of the predicted discount
+    factors, so terms are weighted down based on how likely the imagined
+    trajectory would have ended.
+
+    Dreamer, Appendix A, "Discrete Control":
+    We predict the discount factor from the latent state with a binary classifier that is trained
+    towards the soft labels of 0 and gamma.
+    """
+    def __init__(
+        self, latent_dim: int = 30, rssm_hidden: int = 200, hidden_dim: int = 300
+    ):
+        super().__init__()
+        input_dim = latent_dim + rssm_hidden
+        self.hidden_size = hidden_dim
+        self.fc1 = nn.Linear(input_dim, hidden_dim)
+        self.fc2 = nn.Linear(hidden_dim, hidden_dim)
+        self.fc3 = nn.Linear(hidden_dim, hidden_dim)
+        self.out = nn.Linear(hidden_dim, 1)
+        self.act = nn.ELU()  # nn.ReLU() #
+
+    def forward(self, h, s):
+        x = torch.cat([h, s], dim=1)
+        x = self.act(self.fc1(x))
+        x = self.act(self.fc2(x))
+        x = self.act(self.fc3(x))
+        x = self.out(x)
+        return x
+
 class RSSM(nn.Module):
     """
     Recurrent State-Space Model (RSSM).
@@ -338,6 +373,7 @@ class WorldModel(nn.Module):
         self.encoder = ConvEncoder()
         self.decoder = ConvDecoder()
         self.reward = Reward()
+        self.discount = Discount()
         self.rssm = RSSM()
 
     def forward(self, observations, actions):
@@ -419,4 +455,10 @@ class WorldModel(nn.Module):
         # Compute predicted rewards
         r_pred = self.reward(h, s).reshape(B, T)  # reward is scalar
 
-        return recon, r_pred, res
+        # Compute predicted discounts
+        d_pred = self.discount(h, s).reshape(B, T) # discount is a scalar
+
+        res["r"] = r_pred
+        res["d"] = d_pred
+
+        return recon, res
