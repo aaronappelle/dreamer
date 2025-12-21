@@ -16,12 +16,18 @@ class DynamicsLoss(nn.Module):
         """
         Ref: https://en.wikipedia.org/wiki/Kullback%E2%80%93Leibler_divergence#Multivariate_normal_distributions
 
-        Analytical solution to compute KL between two multivariate gaussian dists
-        Here we have prior and posterior
+        Analytical solution to compute KL divergence between two multivariate
+        Gaussian distributions (prior and posterior). Uses "free nats" clipping
+        from PlaNet to avoid over-regularization.
 
         Args:
-            prior_mu: torch.tensor ()
+            prior_mu: Mean of prior distribution, shape (B, T, latent_dim)
+            prior_logvar: Log variance of prior distribution, shape (B, T, latent_dim)
+            post_mu: Mean of posterior distribution, shape (B, T, latent_dim)
+            post_logvar: Log variance of posterior distribution, shape (B, T, latent_dim)
 
+        Returns:
+            kl: Scalar KL divergence loss, clipped to minimum of 3 nats
         """
 
         prior_var = torch.exp(prior_logvar)
@@ -70,12 +76,16 @@ def lambda_return(
     lam: float = 0.95,
 ):
     """
+    Implements Dreamer eq. (6)
+    Section 3, "Value Estimation"
+
     Computes the lambda-return, using the simplified recursive form
     V_lambda(s_tau) = r_tau + gamma(1-lambda) v(s_{tau+1}) + gamma*lambda V_lambda(s_{tau+1})
 
-    See, e.g. https://ai.stackexchange.com/questions/11783/how-can-the-lambda-return-be-defined-recursively for derivation from the form given in the
-    Dreamer paper, which does not flatten the recursion and would result in an O(H^2) implementation
-    instead of O(H)
+    See Reference, e.g.,
+    https://ai.stackexchange.com/questions/11783/how-can-the-lambda-return-be-defined-recursively
+    for derivation from the form given in the Dreamer paper, which does not flatten
+    the recursion and would result in an O(H^2) implementation instead of O(H)
 
     Original theory from Sutton 1988: https://link.springer.com/article/10.1007/bf00115009
 
@@ -116,6 +126,10 @@ class ActorLoss(nn.Module):
         super().__init__()
 
     def forward(self, V_lam):
+        """
+        Implements Dreamer eq. (7)
+        Section 3, "Learning objective"
+        """
         # V_lam = lambda_return(rewards, values, bootstrap)
         return -V_lam.mean()
 
@@ -125,6 +139,10 @@ class CriticLoss(nn.Module):
         super().__init__()
 
     def forward(self, values, V_lam):
+        """
+        Implements Dreamer eq. (8)
+        Section 3, "Learning objective"
+        """
         # V_lam = lambda_return(rewards, values, bootstrap)
 
         # IMPORTANT:

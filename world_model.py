@@ -118,8 +118,11 @@ class Reward(nn.Module):
     Here, we output a single scalar value, which is to be the "mean" of the reward
     """
 
-    def __init__(self, input_dim: int = 230, hidden_dim: int = 300):
+    def __init__(
+        self, latent_dim: int = 30, rssm_hidden: int = 200, hidden_dim: int = 300
+    ):
         super().__init__()
+        input_dim = latent_dim + rssm_hidden
         self.hidden_size = hidden_dim
         self.fc1 = nn.Linear(input_dim, hidden_dim)
         self.fc2 = nn.Linear(hidden_dim, hidden_dim)
@@ -310,7 +313,7 @@ class RSSM(nn.Module):
         std = torch.exp(0.5 * logvar)
 
         # sample the new state
-        # REPARAMETRIZAITON TRICK
+        # REPARAMETERIZATION TRICK
         s_t = mu + (std * torch.randn_like(mu))
 
         return s_t, h_t, prior_mu, prior_logvar, post_mu, post_logvar

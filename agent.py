@@ -7,9 +7,9 @@ from world_model import WorldModel
 class Actor(nn.Module):
     """
 
-    "The action model outputs a tanh mean scaled by a factor of 5 and a softplus
-    standard deviation for the Normal distribution that is then transformed
-    using tanh" - Dreamer, Appendix A, Model components
+    Implements the Actor part of the Dreamer agent as an MLP that
+    takes in the state and outputs a vector of continuous actions of
+    shape ActionDim (3 for Hopper)
 
     Policy network: q_phi(a_t | s_t)
 
@@ -37,7 +37,11 @@ class Actor(nn.Module):
 
     def reparam(self, mu, sigma):
         """
-        The action model outputs a tanh mean scaled by a factor of 5 and a softplus standard deviation for the Normal distribution that is then transformed using tanh.
+        **Notes:**
+        Dreamer, Appendix A, Model components
+        "The action model outputs a tanh mean scaled by a factor of 5 and a softplus
+        standard deviation for the Normal distribution that is then transformed
+        using tanh"
         """
 
         z = mu + sigma * torch.randn_like(mu)  # randn_like uses same device as mu
@@ -46,9 +50,7 @@ class Actor(nn.Module):
 
     def forward(self, h, s):
         """
-
-        Value network: v_Psi(s_t)
-
+        **Notes:**
         See Dreamer eq. 3
         a_tau = tanh(mu_phi(s_tau) + sigma_phi(s_tau) epsilon), epsilon ~ Normal(0, I)
 
@@ -56,7 +58,7 @@ class Actor(nn.Module):
             h: Deterministic state h_t
             s: Stochastic state s_t
         Returns:
-
+            z: Action sampled from the action distribution, shape (batch_size, action_dim)
         """
 
         x = torch.cat([h, s], dim=1)
@@ -67,7 +69,8 @@ class Actor(nn.Module):
         # "The action model outputs a tanh mean scaled by a factor of 5..."
         mu = self.actor_mean(x)
         mu = 5 * self.tanh(mu)
-        # "...and a softplus standard deviation for the Normal distribution that is then transformed using tanh"
+        # "...and a softplus standard deviation for the Normal distribution that
+        # is then transformed using tanh"
         sigma = self.actor_std(x)
         sigma = self.softp(sigma)
 
@@ -77,11 +80,18 @@ class Actor(nn.Module):
 
 
 class Critic(nn.Module):
+    """
+    Value network: v_psi(s_t)
+
+    Estimates the expected return from a given latent state.
+    """
+
     def __init__(
-        self, input_dim: int = 230, latent_dim: int = 30, hidden_dim: int = 300
+        self, latent_dim: int = 30, rssm_hidden: int = 200, hidden_dim: int = 300
     ):
         super().__init__()
 
+        input_dim = latent_dim + rssm_hidden
         self.fc1 = nn.Linear(input_dim, hidden_dim)
         self.fc2 = nn.Linear(hidden_dim, hidden_dim)
         self.fc3 = nn.Linear(hidden_dim, hidden_dim)
@@ -142,7 +152,5 @@ class DreamerAgent(nn.Module):
         h_dreamed = res["h"].view(-1, rssm.hidden_size)  # (horizon*B, hidden_size)
         s_dreamed = res["s"].view(-1, rssm.latent_dim)  # (horizon*B, latent_dim)
         a_dreamed = res["a"].view(H, B, -1)
-        # r_dreamed = reward(h_dreamed, s_dreamed).view(H, B, 1)
-        # v_dreamed = self.critic(h_dreamed, s_dreamed).view(H, B, 1)
 
         return h_dreamed, s_dreamed, a_dreamed

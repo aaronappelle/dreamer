@@ -159,10 +159,12 @@ class Buffer:
         self.n_frames = n_frames
 
         # NOTE: Original code uses DMC, not Gymnasium!
-        # "We pair Dreamer with existing representation learning methods and evaluate it on the DeepMind Control Suite (DMC)."
+        # "We pair Dreamer with existing representation learning methods and evaluate it
+        # on the DeepMind Control Suite (DMC)."
         # DMC normally does NOT terminate when unhealthy, so we set false here.
         # Enabling this can cause very short rollouts with random actions.
-        # When terminate_when_unhealthy is False, the episode will continue even if the agent is unhealthy up to the max episode steps, i.e. always 1000.
+        # When terminate_when_unhealthy is False, the episode will continue even if the
+        # agent is unhealthy up to the max episode steps, i.e. always 1000.
         self.terminate_when_unhealthy = terminate_when_unhealthy
 
         self.env = self._create_env("rgb_array")
@@ -196,12 +198,14 @@ class Buffer:
         Runs a full episode and stores it.
 
         Sec. 3 Learning objective
-        'In tasks with early termination, the world model also predicts the discount factor from each latent
-        state to weigh the time steps in Equations 7 and 8 by the cumulative product of the predicted discount
-        factors, so terms are weighted down based on how likely the imagined trajectory would have ended.'
+        'In tasks with early termination, the world model also predicts the discount factor
+        from each latent state to weigh the time steps in Equations 7 and 8 by the
+        cumulative product of the predicted discount factors, so terms are weighted down
+        based on how likely the imagined trajectory would have ended.'
 
         Appendix A. Discrete control
-        'We predict the discount factor from the latent state with a binary classifier that is trained towards the soft labels of 0 and gamma'
+        'We predict the discount factor from the latent state with a binary classifier that
+        is trained towards the soft labels of 0 and gamma'
         """
         if seed is None:
             seed = self.seed + self.ep_count
@@ -310,7 +314,8 @@ class Buffer:
         policy. 
 
         Appendix A, Environment Interaction: 
-        "We iterate between 100 training steps and collecting 1 episode by executing the predicted mode action with Normal(0,0.3) exploration noise"
+        "We iterate between 100 training steps and collecting 1 episode by executing
+        the predicted mode action with Normal(0,0.3) exploration noise"
         """
         observations, actions, rewards, discounts = [], [], [], []
 
@@ -347,7 +352,8 @@ class Buffer:
                 a_next = act + torch.randn_like(act) * 0.3
 
                 # OPTIONAL: does the gym env automatically do this?
-                # act is guaranteed to be [-1,1] because of tanh, but we are adding noise, so it's possible to go outside
+                # act is guaranteed to be [-1,1] because of tanh, but we are adding noise,
+                # so it's possible to go outside
                 # a_t = torch.clamp(a_t, -1.0, 1.0)
 
             act_next = a_next.cpu().numpy().flatten()

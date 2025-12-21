@@ -22,7 +22,7 @@ Run training:
 python main.py --epochs 100 --verbose
 ```
 
-Tested on single NIVIDIA H200 GPU using the `Hopper` gymnasium environment.
+Tested on single NVIDIA H200 GPU using the `Hopper` gymnasium environment.
 
 ## Progress
 

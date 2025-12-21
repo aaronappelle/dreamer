@@ -204,7 +204,6 @@ def main(args):
         for step in tqdm(range(args.steps_per_epoch), desc=f"Epoch {epoch} steps"):
 
             ##### Dynamics learning #####
-
             ## Draw B data sequences {(a_t, o_t, r_t)}_{t=k}^{k+L} from the dataset
             # default batch size, seq_length = 50, 50
             obs, acts, rews, _ = buffer.sample(batch_size=batch_size)
@@ -245,7 +244,7 @@ def main(args):
 
             ##### Behavior learning #####
             ## Imagine trajectories {(s_t, a_t)}_{t=t}^{t+H} from the dataset
-            # Important: detatch tensor so grads don't flow back from
+            # Important: detach tensor so grads don't flow back from
             # Agent thru World Model in this step
             h_start = res["h"].detach().view(-1, world_model.rssm.hidden_size)
             s_start = res["s"].detach().view(-1, world_model.rssm.latent_dim)
@@ -278,7 +277,8 @@ def main(args):
             ## Update psi (critic model params) using value learning
             # IMPORTANT: Gradient isolation:
             # detach posterior states (h_start, s_start) so Agent loss doesn't update World Model.
-            # Recompute v_dreamed with detached imagination states for Critic loss so critic learns to evaluate states, not change them (no gradients to Actor).
+            # Recompute v_dreamed with detached imagination states for Critic loss so critic
+            # learns to evaluate states, not change them (no gradients to Actor).
             # (avoids stale graph error after actor weights are updated)
             h_start, s_start = h_dreamed.detach(), s_dreamed.detach()
             v_dreamed = dreamer_agent.critic(h_start, s_start).view(
@@ -300,16 +300,12 @@ def main(args):
             f"Epoch {epoch} Avg Loss: Theta {avg_loss_theta:.4f}, Phi {avg_loss_phi:.4f}, Psi {avg_loss_psi:.4f}"
         )
 
-        # Run visual sanity check once per epoch
-        # sanity_check(world_model, buffer, device, epoch)
-
         if not os.path.exists("checkpoints"):
             os.makedirs("checkpoints")
         torch.save(world_model.state_dict(), f"checkpoints/world_epoch_{epoch}.pth")
         torch.save(dreamer_agent.state_dict(), f"checkpoints/agent_epoch_{epoch}.pth")
 
         ##### Environment interaction #####
-
         new_ep = buffer.create_exploration(
             agent=dreamer_agent,
             world_model=world_model,
