@@ -268,10 +268,10 @@ def main(args):
                 horizon, -1, 1
             )
             # network outputs raw logits...
-            gamma = torch.sigmoid(d_dreamed).squeeze(-1)  # reshape (H,B)
+            gamma = torch.sigmoid(d_dreamed)  # (H, B*T=2500, 1)
 
             ## Compute value estimates V_lambda(s_t)
-            bootstrap = v_dreamed[-1, :]  # v_dreamed: (H, B, 1) -> bootstrap (B, 1)
+            bootstrap = v_dreamed[-1, :]  # v_dreamed: (H, B*T, 1) -> bootstrap (B*T=2500, 1)
             V_lam = lambda_return(r_dreamed, v_dreamed, bootstrap, gamma)
 
             # weights = cumulative product of discounts: 

@@ -102,11 +102,11 @@ def lambda_return(
     "We compute the V_lambda targets with gamma = 0.99 and lambda = 0.95."
 
     Args:
-        rewards: (H, B) sequence of predicted rewards r_tau: [r_1, r_2, ..., r_H]
-        values: (H, B) sequence of predicted values v_psi(s_tau): [v_1, v_2, ..., v_H]
-        bootstrap: (B,) value of state after the horizon v_{H+1}
+        rewards: (H, B, 1) sequence of predicted rewards r_tau: [r_1, r_2, ..., r_H]
+        values: (H, B, 1) sequence of predicted values v_psi(s_tau): [v_1, v_2, ..., v_H]
+        bootstrap: (B, 1) value of state after the horizon v_{H+1}
             initializes V_lambda(s_H) ~= v(s_H)
-        gamma: (H, B) tensor of discount factors for each step (if None, defaults to 0.99 for all steps)
+        gamma: (H, B, 1) tensor of discount factors for each step (if None, defaults to 0.99 for all steps)
         lam: (float) weighting parameter
     """
     if gamma is None:
