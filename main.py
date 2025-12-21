@@ -206,7 +206,7 @@ def main(args):
             ##### Dynamics learning #####
             ## Draw B data sequences {(a_t, o_t, r_t)}_{t=k}^{k+L} from the dataset
             # default batch size, seq_length = 50, 50
-            obs, acts, rews, _ = buffer.sample(batch_size=batch_size)
+            obs, acts, rews, discounts = buffer.sample(batch_size=batch_size)
 
             obs = torch.tensor(obs, dtype=torch.float32).to(device) / 255.0
             acts = torch.tensor(acts, dtype=torch.float32).to(device)
@@ -216,7 +216,7 @@ def main(args):
 
             ## Compute model states s_t ~ p_theta(s_t | s_{t-1}, a_{t-1}, o_t)
             # forward pass through world model
-            recon, r_pred, res = world_model(obs, acts)
+            recon, res = world_model(obs, acts)
 
             ## Permute target obs to match recon shape (B, T, C, H, W) for loss calculation
             # obs is (B, T, H, W, C) -> target needs to be (B, T, C, H, W)
@@ -227,7 +227,9 @@ def main(args):
                 target,
                 recon,
                 rews,
-                r_pred,
+                res["r"],
+                discounts,
+                res["d"],
                 res["prior_mu"],
                 res["prior_logvar"],
                 res["post_mu"],
@@ -260,12 +262,25 @@ def main(args):
                 horizon, -1, 1
             )  # (horizon, B*T=2500, 1)
 
+            # Predict discounts
+            d_dreamed = world_model.discount(h_dreamed, s_dreamed).view(
+                horizon, -1, 1
+            )
+            # network outputs raw logits...
+            gamma = torch.sigmoid(d_dreamed).squeeze(-1)  # reshape (H,B)
+
             ## Compute value estimates V_lambda(s_t)
             bootstrap = v_dreamed[-1, :]  # v_dreamed: (H, B, 1) -> bootstrap (B, 1)
-            V_lam = lambda_return(r_dreamed, v_dreamed, bootstrap)
+            V_lam = lambda_return(r_dreamed, v_dreamed, bootstrap, gamma)
+
+            # weights = cumulative product of discounts: 
+            # product of being alive at step $k$ is the product of survival probs
+            # of all previous steps
+            # IMPORTANT: use .detach to stop gradient, as we don't want the agent to learn to "make the episode end" to reduce the loss magnitude
+            weights = torch.cumprod(gamma, dim=0).detach() # also (H,B)
 
             ## Update phi (action model params) using action learning
-            phi_loss = crit_act(V_lam)
+            phi_loss = crit_act(V_lam, weights)
             opt_actor.zero_grad()
             phi_loss.backward()
             torch.nn.utils.clip_grad_norm_(
@@ -284,7 +299,7 @@ def main(args):
             v_dreamed = dreamer_agent.critic(h_start, s_start).view(
                 horizon, -1, 1
             )  # (horizon, B*T=2500, 1)
-            psi_loss = crit_critic(v_dreamed, V_lam)
+            psi_loss = crit_critic(v_dreamed, V_lam, weights)
             opt_critic.zero_grad()
             psi_loss.backward()
             torch.nn.utils.clip_grad_norm_(
