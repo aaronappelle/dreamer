@@ -2,6 +2,8 @@
 
 A minimal reimplementation of Dreamer V1 (Hafner et al. 2020) for educational purposes.
 
+AI assistance used for understanding the paper, searching for implementation details, high-level planning, bug fixes, and some docstrings/documentation. Otherwise, no AI coding assistance, no agent-mode, no referencing the official code repositories.
+
 ## Overview
 
 This repository implements the core components of world model-based reinforcement learning:
