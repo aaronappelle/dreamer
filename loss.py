@@ -17,7 +17,7 @@ class DynamicsLoss(nn.Module):
         return torch.mean((r - r_pred).pow(2))
 
     def discount(self, d, d_pred):
-        return self.bceloss(d, d_pred)
+        return self.bceloss(d_pred, d)
 
     def KL(self, prior_mu, prior_logvar, post_mu, post_logvar):
         """
