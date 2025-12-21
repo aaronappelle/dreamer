@@ -153,7 +153,7 @@ class Buffer:
         n_frames: int = 1000,
         env_name: str = "Hopper-v5",
         terminate_when_unhealthy: bool = False,
-        discount: float = 0.99
+        discount: float = 0.99,
     ):
 
         self.env_name = env_name

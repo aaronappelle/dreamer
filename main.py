@@ -264,23 +264,23 @@ def main(args):
             )  # (horizon, B*T=2500, 1)
 
             # Predict discounts
-            d_dreamed = world_model.discount(h_dreamed, s_dreamed).view(
-                horizon, -1, 1
-            )
+            d_dreamed = world_model.discount(h_dreamed, s_dreamed).view(horizon, -1, 1)
             # network outputs raw logits...
             gamma = torch.sigmoid(d_dreamed)  # (H, B*T=2500, 1)
 
             ## Compute value estimates V_lambda(s_t)
-            bootstrap = v_dreamed[-1, :]  # v_dreamed: (H, B*T, 1) -> bootstrap (B*T=2500, 1)
+            bootstrap = v_dreamed[
+                -1, :
+            ]  # v_dreamed: (H, B*T, 1) -> bootstrap (B*T=2500, 1)
             V_lam = lambda_return(r_dreamed, v_dreamed, bootstrap, gamma)
 
-            # weights = cumulative product of discounts: 
+            # weights = cumulative product of discounts:
             # product of being alive at step $k$ is the product of survival probs
             # of all previous steps
             # add 1.0 for the first step instead of 0.99 (agent is certainly alive at start)
             weights = torch.cat([torch.ones_like(gamma[:1]), gamma[:-1]], dim=0)
             # IMPORTANT: use .detach to stop gradient, as we don't want the agent to learn to "make the episode end" to reduce the loss magnitude
-            weights = torch.cumprod(weights, dim=0).detach() # also (H,B)
+            weights = torch.cumprod(weights, dim=0).detach()  # also (H,B)
 
             ## Update phi (action model params) using action learning
             phi_loss = crit_act(V_lam, weights)

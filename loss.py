@@ -1,11 +1,13 @@
 import torch
 import torch.nn as nn
 
+
 class DynamicsLoss(nn.Module):
     """
     Implements the RSSM loss from PlaNet:
     PlaNet, Section 3 RSSM, "Training Objective", equation (3)
     """
+
     def __init__(self):
         super().__init__()
         self.bceloss = nn.BCEWithLogitsLoss()
@@ -63,8 +65,17 @@ class DynamicsLoss(nn.Module):
         return kl
 
     def forward(
-        self, o, o_recon, r, r_pred, d, d_pred, 
-        prior_mu, prior_logvar, post_mu, post_logvar
+        self,
+        o,
+        o_recon,
+        r,
+        r_pred,
+        d,
+        d_pred,
+        prior_mu,
+        prior_logvar,
+        post_mu,
+        post_logvar,
     ):
 
         loss = (
@@ -144,7 +155,7 @@ class ActorLoss(nn.Module):
         Implements Dreamer eq. (7)
         Section 3, "Learning objective"
 
-        Args: 
+        Args:
             V_lam: torch.Tensor, (H, B)
             weights: torch.Tensor, (H, B)
         """
@@ -170,7 +181,7 @@ class CriticLoss(nn.Module):
         # use .detach() on the targets to prevent the Critic from changing its
         # predictions to move V_lam closer to v_phi(s_tau) rather than improving
         # accuracy, as it should
-        
+
         #  return 0.5 * torch.mean((values - V_lam.detach()).pow(2))
         mse = (values - V_lam.detach()).pow(2)
         return 0.5 * torch.mean(mse * weights)
