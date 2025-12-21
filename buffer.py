@@ -153,10 +153,12 @@ class Buffer:
         n_frames: int = 1000,
         env_name: str = "Hopper-v5",
         terminate_when_unhealthy: bool = False,
+        discount: float = 0.99
     ):
 
         self.env_name = env_name
         self.n_frames = n_frames
+        self.default_discount = discount
 
         # NOTE: Original code uses DMC, not Gymnasium!
         # "We pair Dreamer with existing representation learning methods and evaluate it
@@ -225,8 +227,8 @@ class Buffer:
             actions.append(action)
             rewards.append(reward)
 
-            # Discount is 0.0 if terminated, 1.0 otherwise (even if truncated)
-            discount = 0.0 if terminated else 1.0
+            # Discount is 0.0 if terminated, default gamma otherwise (even if truncated)
+            discount = 0.0 if terminated else self.default_discount
             discounts.append(discount)
 
             done = terminated or truncated  # truncated is True if longer than n_frames
@@ -364,8 +366,8 @@ class Buffer:
             actions.append(act_next)
             rewards.append(reward)
 
-            # Discount is 0.0 if terminated, 1.0 otherwise (even if truncated)
-            discount = 0.0 if terminated else 1.0
+            # Discount is 0.0 if terminated, default gamma otherwise (even if truncated)
+            discount = 0.0 if terminated else self.default_discount
             discounts.append(discount)
 
             done = terminated or truncated  # truncated is True if longer than n_frames
