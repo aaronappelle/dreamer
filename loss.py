@@ -1,16 +1,23 @@
 import torch
 import torch.nn as nn
 
-
 class DynamicsLoss(nn.Module):
+    """
+    Implements the RSSM loss from PlaNet:
+    PlaNet, Section 3 RSSM, "Training Objective", equation (3)
+    """
     def __init__(self):
         super().__init__()
+        self.bceloss = nn.BCEWithLogitsLoss()
 
     def recon_obs(self, o, o_recon):
         return torch.mean((o - o_recon).pow(2))
 
     def recon_rew(self, r, r_pred):
         return torch.mean((r - r_pred).pow(2))
+
+    def discount(self, d, d_pred):
+        return self.bceloss(d, d_pred)
 
     def KL(self, prior_mu, prior_logvar, post_mu, post_logvar):
         """
@@ -56,13 +63,15 @@ class DynamicsLoss(nn.Module):
         return kl
 
     def forward(
-        self, o, o_recon, r, r_pred, prior_mu, prior_logvar, post_mu, post_logvar
+        self, o, o_recon, r, r_pred, d, d_pred, 
+        prior_mu, prior_logvar, post_mu, post_logvar
     ):
 
         loss = (
             self.recon_obs(o, o_recon)
             + self.recon_rew(r, r_pred)
             + self.KL(prior_mu, prior_logvar, post_mu, post_logvar)
+            + self.discount(d, d_pred)
         )
 
         return loss
@@ -72,7 +81,7 @@ def lambda_return(
     rewards: torch.Tensor,
     values: torch.Tensor,
     bootstrap: torch.Tensor,
-    gamma: float = 0.99,
+    gamma: torch.Tensor = None,
     lam: float = 0.95,
 ):
     """
@@ -97,9 +106,12 @@ def lambda_return(
         values: (H, B) sequence of predicted values v_psi(s_tau): [v_1, v_2, ..., v_H]
         bootstrap: (B,) value of state after the horizon v_{H+1}
             initializes V_lambda(s_H) ~= v(s_H)
-        gamma: (float) discount factor
+        gamma: (H, B) tensor of discount factors for each step (if None, defaults to 0.99 for all steps)
         lam: (float) weighting parameter
     """
+    if gamma is None:
+        # use default gamma of 0.99
+        gamma = torch.ones_like(rewards) * 0.99
     H = rewards.size(0)
     # V_lambda(s_{tau+1})
     V_lambda_next = bootstrap
@@ -110,10 +122,12 @@ def lambda_return(
     for tau in range(H - 1, -1, -1):
         # Get r_tau
         r_tau = rewards[tau]
+        # Get the discount
+        d_tau = gamma[tau]
         # Get v(s_{tau+1}):
         v_next = values[tau + 1]
         # V_lambda(s_tau)
-        V_lam_s_t = r_tau + gamma * (1 - lam) * v_next + gamma * lam * V_lambda_next
+        V_lam_s_t = r_tau + d_tau * (1 - lam) * v_next + d_tau * lam * V_lambda_next
         # save result
         res.append(V_lam_s_t)
         V_lambda_next = V_lam_s_t
@@ -125,20 +139,25 @@ class ActorLoss(nn.Module):
     def __init__(self):
         super().__init__()
 
-    def forward(self, V_lam):
+    def forward(self, V_lam, weights):
         """
         Implements Dreamer eq. (7)
         Section 3, "Learning objective"
+
+        Args: 
+            V_lam: torch.Tensor, (H, B)
+            weights: torch.Tensor, (H, B)
         """
         # V_lam = lambda_return(rewards, values, bootstrap)
-        return -V_lam.mean()
+        # return -V_lam.mean()
+        return -torch.mean(V_lam * weights)
 
 
 class CriticLoss(nn.Module):
     def __init__(self):
         super().__init__()
 
-    def forward(self, values, V_lam):
+    def forward(self, values, V_lam, weights):
         """
         Implements Dreamer eq. (8)
         Section 3, "Learning objective"
@@ -151,4 +170,7 @@ class CriticLoss(nn.Module):
         # use .detach() on the targets to prevent the Critic from changing its
         # predictions to move V_lam closer to v_phi(s_tau) rather than improving
         # accuracy, as it should
-        return 0.5 * torch.mean((values - V_lam.detach()).pow(2))
+        
+        #  return 0.5 * torch.mean((values - V_lam.detach()).pow(2))
+        mse = (values - V_lam.detach()).pow(2)
+        return 0.5 * torch.mean(mse * weights)
