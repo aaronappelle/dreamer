@@ -17,6 +17,12 @@ from world_model import WorldModel
 def parse_args():
     parser = argparse.ArgumentParser()
 
+    parser.add_argument(
+        "--exp_name",
+        type=str,
+        default="default",
+        help="Experiment name for organizing save directories",
+    )
     parser.add_argument("--seed", type=int, default=42, help="Random seed")
     parser.add_argument("--epochs", type=int, default=10, help="Number training epochs")
     parser.add_argument(
@@ -156,12 +162,23 @@ def main(args):
     """
     command:
 
-    python main.py --verbose
+    python main.py --exp_name my_experiment --verbose
     """
     seed = args.seed
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
 
+    # Create experiment directory structure
+    exp_dir = os.path.join("experiments", args.exp_name)
+    checkpoint_dir = os.path.join(exp_dir, "checkpoints")
+    figures_dir = os.path.join(exp_dir, "figures")
+    explore_dir = os.path.join(figures_dir, "exploration")
+    world_model_dir = os.path.join(figures_dir, "world_model")
+
+    for d in [exp_dir, checkpoint_dir, figures_dir, explore_dir, world_model_dir]:
+        os.makedirs(d, exist_ok=True)
+
     if args.verbose:
+        print(f"Experiment directory: {exp_dir}")
         print(f"Using seed {args.seed}")
         print(f"Using device: {device}")
 
@@ -172,7 +189,8 @@ def main(args):
     buffer.create_dataset(args.n_buffer_ep, verbose=args.verbose)
     # save the dataset...
     dataset = buffer.episodes
-    with open("dataset.pkl", "wb") as f:
+    dataset_path = os.path.join(exp_dir, "dataset.pkl")
+    with open(dataset_path, "wb") as f:
         pickle.dump(dataset, f)
     # with open("dataset.pkl", "rb") as f:
     #     buffer.episodes = pickle.load(f)
@@ -318,10 +336,8 @@ def main(args):
             f"Epoch {epoch} Avg Loss: Theta {avg_loss_theta:.4f}, Phi {avg_loss_phi:.4f}, Psi {avg_loss_psi:.4f}"
         )
 
-        if not os.path.exists("checkpoints"):
-            os.makedirs("checkpoints")
-        torch.save(world_model.state_dict(), f"checkpoints/world_epoch_{epoch}.pth")
-        torch.save(dreamer_agent.state_dict(), f"checkpoints/agent_epoch_{epoch}.pth")
+        torch.save(world_model.state_dict(), os.path.join(checkpoint_dir, f"world_epoch_{epoch}.pth"))
+        torch.save(dreamer_agent.state_dict(), os.path.join(checkpoint_dir, f"agent_epoch_{epoch}.pth"))
 
         ##### Environment interaction #####
         new_ep = buffer.create_exploration(
@@ -336,16 +352,12 @@ def main(args):
 
         # Save exploration visualization every N epochs
         if args.explore_vis_freq > 0 and epoch % args.explore_vis_freq == 0:
-            explore_dir = "figures/exploration"
-            if not os.path.exists(explore_dir):
-                os.makedirs(explore_dir)
             explore_path = os.path.join(explore_dir, f"explore_epoch_{epoch}.gif")
             new_ep.to_gif(explore_path)
             print(f"Saved exploration visualization to {explore_path}")
 
-            vis_path = "figures/world_model"
-            sanity_check(world_model, buffer, device, epoch, save_dir=vis_path)
-            print(f"Saved world_model sanity check to {vis_path}")
+            sanity_check(world_model, buffer, device, epoch, save_dir=world_model_dir)
+            print(f"Saved world_model sanity check to {world_model_dir}")
 
     print("DONE")
 
