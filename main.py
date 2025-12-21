@@ -213,6 +213,7 @@ def main(args):
             rews = (
                 torch.tensor(rews, dtype=torch.float32).unsqueeze(-1).to(device)
             )  # (B, T, 1)
+            discounts = torch.tensor(discounts, dtype=torch.float32).to(device)
 
             ## Compute model states s_t ~ p_theta(s_t | s_{t-1}, a_{t-1}, o_t)
             # forward pass through world model
@@ -276,8 +277,10 @@ def main(args):
             # weights = cumulative product of discounts: 
             # product of being alive at step $k$ is the product of survival probs
             # of all previous steps
+            # add 1.0 for the first step instead of 0.99 (agent is certainly alive at start)
+            weights = torch.cat([torch.ones_like(gamma[:1]), gamma[:-1]], dim=0)
             # IMPORTANT: use .detach to stop gradient, as we don't want the agent to learn to "make the episode end" to reduce the loss magnitude
-            weights = torch.cumprod(gamma, dim=0).detach() # also (H,B)
+            weights = torch.cumprod(weights, dim=0).detach() # also (H,B)
 
             ## Update phi (action model params) using action learning
             phi_loss = crit_act(V_lam, weights)
