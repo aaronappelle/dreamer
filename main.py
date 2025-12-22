@@ -322,6 +322,7 @@ def main(args):
             v_dreamed = dreamer_agent.critic(h_start, s_start).view(
                 horizon, -1, 1
             )  # (horizon, B*T=2500, 1)
+            v_dreamed = v_dreamed[:-1]
             psi_loss = crit_critic(v_dreamed, V_lam, weights)
             opt_critic.zero_grad()
             psi_loss.backward()
