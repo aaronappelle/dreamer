@@ -426,7 +426,7 @@ class WorldModel(nn.Module):
             # embedded frame observations
             # Later, when dreaming, we don't provide them, we use only the prior model to predict s_t
             s_t, h_t, prior_mu, prior_logvar, post_mu, post_logvar = self.rssm.step(
-                s_prev, h_prev, a_prev, embed=embeds[:, t]
+                s_prev, h_prev, actions[:, t], embed=embeds[:, t]
             )
 
             outputs.append(
@@ -440,7 +440,7 @@ class WorldModel(nn.Module):
                 }
             )
 
-            s_prev, h_prev, a_prev = s_t, h_t, actions[:, t]
+            s_prev, h_prev = s_t, h_t
 
         res = {}
 
