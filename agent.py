@@ -145,7 +145,7 @@ class DreamerAgent(nn.Module):
             a_t = self.actor(h_t, s_t)
             # Making sure to pass embed=None for open loop rollout, no observations
             s_next, h_next, _, _, _, _ = rssm.step(s_t, h_t, a_t, embed=None)
-            outputs.append({"a": a_t, "s": s_t, "h": h_t})
+            outputs.append({"a": a_t, "s": s_next, "h": h_next})
             h_t = h_next
             s_t = s_next
 
