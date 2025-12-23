@@ -23,6 +23,12 @@ def parse_args():
         default="default",
         help="Experiment name for organizing save directories",
     )
+    parser.add_argument(
+        "--env_name",
+        type=str,
+        default="Hopper-v5",
+        help="Name of Gymnasium environment to use"
+    )
     parser.add_argument("--seed", type=int, default=42, help="Random seed")
     parser.add_argument("--epochs", type=int, default=10, help="Number training epochs")
     parser.add_argument(
@@ -185,7 +191,7 @@ def main(args):
     # Initialize dataset with S random seed episodes
     if args.verbose:
         print(f"Creating Replay Buffer...")
-    buffer = Buffer(seed=seed, n_frames=args.buffer_len)
+    buffer = Buffer(seed=seed, n_frames=args.buffer_len, env_name=args.env_name)
     buffer.create_dataset(args.n_buffer_ep, verbose=args.verbose)
     # save the dataset...
     dataset = buffer.episodes
@@ -196,8 +202,8 @@ def main(args):
     #     buffer.episodes = pickle.load(f)
 
     # Initialize models
-    world_model = WorldModel().to(device)
-    dreamer_agent = DreamerAgent().to(device)
+    world_model = WorldModel(action_dim=buffer.action_dim).to(device)
+    dreamer_agent = DreamerAgent(action_dim=buffer.action_dim).to(device)
     # "We draw batches of 50 sequences of length 50 to train the world model, value
     # model, and action model models using Adam (Kingma and Ba, 2014) with learning
     # rates 6×10−4, 8×10−5, 8×10−5, respectively and scale down gradient norms that

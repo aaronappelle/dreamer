@@ -170,6 +170,7 @@ class Buffer:
         self.terminate_when_unhealthy = terminate_when_unhealthy
 
         self.env = self._create_env("rgb_array")
+        self.action_dim = self.env.action_space.shape[0]  # 3 for Hopper
         self.seed = seed
         self.env.action_space.seed(self.seed)
         self.ep_count = 0  # track num episodes created
@@ -179,14 +180,24 @@ class Buffer:
         See Sec. 6 'Control Tasks'
         Creates environment with 1000 steps by default and action repeat of 2x
         """
-        gym_env = gym.make(
-            self.env_name,
-            max_episode_steps=self.n_frames,
-            render_mode=render_mode,
-            terminate_when_unhealthy=self.terminate_when_unhealthy,
-            width=64,
-            height=64,
-        )
+        try:
+            gym_env = gym.make(
+                self.env_name,
+                max_episode_steps=self.n_frames,
+                render_mode=render_mode,
+                terminate_when_unhealthy=self.terminate_when_unhealthy,
+                width=64,
+                height=64,
+            )
+        except:
+            print("Warning: environment doesn't support terminate_when_unhealthy")
+            gym_env = gym.make(
+                self.env_name,
+                max_episode_steps=self.n_frames,
+                render_mode=render_mode,
+                width=64,
+                height=64,
+            )
 
         env = gym_env
         if repeat > 1:

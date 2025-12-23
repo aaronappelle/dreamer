@@ -369,14 +369,14 @@ class WorldModel(nn.Module):
         - Decoder: Reconstructs images from latent states (s_t, h_t -> o_t_recon).
     """
 
-    def __init__(self):
+    def __init__(self, action_dim: int):
         super().__init__()
 
         self.encoder = ConvEncoder()
         self.decoder = ConvDecoder()
         self.reward = Reward()
         self.discount = Discount()
-        self.rssm = RSSM()
+        self.rssm = RSSM(action_dim)
 
     def forward(self, observations, actions):
         """

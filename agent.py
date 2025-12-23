@@ -112,10 +112,10 @@ class Critic(nn.Module):
 
 
 class DreamerAgent(nn.Module):
-    def __init__(self):
+    def __init__(self, action_dim: int):
         super().__init__()
 
-        self.actor = Actor()
+        self.actor = Actor(action_dim=action_dim)
         self.critic = Critic()
 
     def imagine(
